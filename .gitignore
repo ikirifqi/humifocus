@@ -1,0 +1,15 @@
+/bin
+/dist
+*.db
+*.db-wal
+*.db-shm
+web/node_modules
+web/build
+web/.svelte-kit
+internal/web/dist/*
+!internal/web/dist/.gitkeep
+.env
+.env.*
+.DS_Store
+.omo/
+.omc/
