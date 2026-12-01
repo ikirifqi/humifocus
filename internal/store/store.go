@@ -27,9 +27,18 @@ var (
 	ErrEmailTaken = errors.New("store: email taken")
 )
 
-// Store is an open humifocus database.
+// Store is an open humifocus database. A Store handed to a Mutate callback
+// is bound to that callback's transaction instead (db is nil there).
 type Store struct {
 	db *sql.DB
+	q  querier
+}
+
+// querier is what every query method runs on: the pool or one transaction.
+type querier interface {
+	ExecContext(ctx context.Context, query string, args ...any) (sql.Result, error)
+	QueryContext(ctx context.Context, query string, args ...any) (*sql.Rows, error)
+	QueryRowContext(ctx context.Context, query string, args ...any) *sql.Row
 }
 
 type migration struct {
@@ -48,7 +57,7 @@ func Open(ctx context.Context, path string) (*Store, error) {
 		return nil, fmt.Errorf("store: open %s: %w", path, err)
 	}
 	db.SetMaxOpenConns(1)
-	s := &Store{db: db}
+	s := &Store{db: db, q: db}
 	if err := s.migrateRetrying(ctx); err != nil {
 		return nil, errors.Join(err, db.Close())
 	}
@@ -84,6 +93,15 @@ func (s *Store) migrateRetrying(ctx context.Context) error {
 func isBusy(err error) bool {
 	var se *sqlite.Error
 	return errors.As(err, &se) && se.Code()&0xff == sqlite3.SQLITE_BUSY
+}
+
+// isUnique reports a UNIQUE or PRIMARY KEY constraint violation.
+func isUnique(err error) bool {
+	var se *sqlite.Error
+	if !errors.As(err, &se) {
+		return false
+	}
+	return se.Code() == sqlite3.SQLITE_CONSTRAINT_UNIQUE || se.Code() == sqlite3.SQLITE_CONSTRAINT_PRIMARYKEY
 }
 
 func (s *Store) migrate(ctx context.Context) error {
@@ -139,8 +157,14 @@ func loadMigrations() ([]migration, error) {
 	return migrations, nil
 }
 
+// errNoPool reports a pool-level operation called on a transaction-bound Store.
+var errNoPool = errors.New("store: nested transaction on a transaction-bound store")
+
 // inTx runs fn in one write transaction, committing when fn succeeds.
 func (s *Store) inTx(ctx context.Context, fn func(*sql.Tx) error) error {
+	if s.db == nil {
+		return errNoPool
+	}
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
 		return fmt.Errorf("store: begin: %w", err)
@@ -152,4 +176,49 @@ func (s *Store) inTx(ctx context.Context, fn func(*sql.Tx) error) error {
 		return fmt.Errorf("store: commit: %w", err)
 	}
 	return nil
+}
+
+// inTxStore runs fn with a Store bound to one write transaction. On a Store
+// that is already transaction-bound it reuses that transaction.
+func (s *Store) inTxStore(ctx context.Context, fn func(*Store) error) error {
+	if s.db == nil {
+		return fn(s)
+	}
+	return s.inTx(ctx, func(tx *sql.Tx) error { return fn(&Store{q: tx}) })
+}
+
+// affectedOne turns a zero-row UPDATE or DELETE into ErrNotFound.
+func affectedOne(res sql.Result, err error) error {
+	if err != nil {
+		return err
+	}
+	n, err := res.RowsAffected()
+	if err != nil {
+		return fmt.Errorf("store: rows affected: %w", err)
+	}
+	if n == 0 {
+		return ErrNotFound
+	}
+	return nil
+}
+
+// queryAll runs a query and scans every row with scan.
+func queryAll[T any](ctx context.Context, q querier, scan func(interface{ Scan(...any) error }) (T, error), query string, args ...any) (_ []T, err error) {
+	rows, err := q.QueryContext(ctx, query, args...)
+	if err != nil {
+		return nil, fmt.Errorf("store: query: %w", err)
+	}
+	defer func() { err = errors.Join(err, rows.Close()) }()
+	var out []T
+	for rows.Next() {
+		v, err := scan(rows)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, v)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("store: query: %w", err)
+	}
+	return out, nil
 }
