@@ -308,7 +308,7 @@ Rules that hold for every todo:
 
 ## Todos
 > Implementation + Test = ONE todo. Never separate.
-- [ ] 1. Back up main to `firebase` and reset main to an empty root
+- [x] 1. Back up main to `firebase` and reset main to an empty root
   What to do: (a) Check `gh auth status`, that `git ls-remote origin refs/heads/main` prints `$OLD`, and that `refs/heads/firebase` does not exist; stop and report if any check fails. (b) Save `git ls-remote --tags origin` to `.omo/evidence/task-1-tags-before.txt`. (c) Save the ruleset: `gh api $R/rulesets/25481317 > "$(git rev-parse --git-common-dir)/humifocus-ruleset-25481317.json"`. (d) `git push origin $OLD:refs/heads/firebase`. (e) `gh api -X DELETE $R/rulesets/25481317`. (f) `ROOT=$(git commit-tree "$(git hash-object -w -t tree /dev/null)" -m "chore: start over from an empty tree")`. (g) `git push --force-with-lease=refs/heads/main:$OLD origin $ROOT:refs/heads/main`. (h) `git switch -c humi-3-go $ROOT` in the executor's own worktree; all later work continues from `origin/main`. (i) Tell the owner in the final report that their checkout at `/Users/rifqi/Projects/shinobi_workspace/humifocus` still holds the old main and needs `git fetch origin && git reset --hard origin/main` when they are ready.
   Must NOT do: delete or move any tag or release; touch the other worktree or the local `main`, `HUMI-1-*`, `HUMI-2-*` branches; change repository settings other than deleting this one ruleset; use `--force` without the lease.
   Closes: GAP-11
@@ -319,7 +319,7 @@ Rules that hold for every todo:
   Commit: Y | chore: start over from an empty tree
   Recommended task executor category: git - destructive git and GitHub API steps with exact commands and checks.
 
-- [ ] 2. Bootstrap the Go module, toolchain pins and build entry point
+- [x] 2. Bootstrap the Go module, toolchain pins and build entry point
   What to do: `LICENSE` taken byte for byte from `git show $OLD:LICENSE`; `.gitignore` (`/bin`, `/dist`, `*.db`, `*.db-wal`, `*.db-shm`, `web/node_modules`, `web/build`, `web/.svelte-kit`, `internal/web/dist/*`, `!internal/web/dist/.gitkeep`, `.env`, `.env.*`, `.DS_Store`, `.omo/`, `.omc/`); `mise.toml` per contract B; `go.mod` per contract A; `cmd/humifocus/main.go` (imports `time/tzdata`, calls `os.Exit(cli.Run(os.Args[1:], os.Stdin, os.Stdout, os.Stderr))`); `internal/version` (`var Version = "dev"`); `internal/cli/cli.go` (a registry: each command file calls `register(name, usage, run)` from `init`; no arguments or an unknown command prints usage to stderr and returns 2) and `internal/cli/version.go` (`humifocus <version>`); `scripts/doc.go` (`package scripts`, with a comment that the directory holds shell tools and Go tests that run them, so later test-only files have a package to join); `Makefile` with `build-go`, `test`, `lint-go`, `clean` per contract C; `.golangci.yml` (`version: "2"`, `linters.default: standard`, enable `misspell`, `gocritic`, `revive`, `bodyclose`, `errorlint`, `sqlclosecheck`; formatters `gofmt`, `goimports`; exclude path `web/`).
   Must NOT do: add a CLI framework; add any Go module; write Makefile targets for parts that do not exist yet.
   Closes: GAP-8
