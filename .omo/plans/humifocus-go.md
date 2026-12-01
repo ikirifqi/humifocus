@@ -352,7 +352,7 @@ Rules that hold for every todo:
   Commit: Y | feat(auth): hash passwords with argon2id / feat(auth): add login tokens / feat(auth): throttle failed logins
   Recommended task executor category: unspecified-low - small, well-specified security helpers.
 
-- [ ] 5. Embed and serve the frontend build
+- [x] 5. Embed and serve the frontend build
   What to do: `internal/web/embed.go` (`//go:embed all:dist`, `FS()` returning `fs.Sub(dist, "dist")`), committed `internal/web/dist/.gitkeep`, and `internal/web/handler.go` with `Handler(fsys fs.FS) http.Handler` per contract J, including the MIME registrations and the 503 when `index.html` is missing.
   Must NOT do: read from disk at runtime; serve the HTML shell for `/api/` paths; use build tags.
   Closes: GAP-6
