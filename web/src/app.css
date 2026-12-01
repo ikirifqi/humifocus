@@ -9,7 +9,7 @@
 	--accent: oklch(0.68 0.12 85);
 	--accent2: oklch(0.94 0.04 88);
 	--danger: oklch(0.6 0.16 30);
-	--sans: Manrope, 'Helvetica Neue', Helvetica, sans-serif;
+	--sans: 'Manrope Variable', Manrope, 'Helvetica Neue', Helvetica, sans-serif;
 	--mono: 'IBM Plex Mono', ui-monospace, monospace;
 }
 

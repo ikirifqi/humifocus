@@ -1,5 +1,9 @@
 <script lang="ts">
 	import '../app.css';
+	import '@fontsource/ibm-plex-mono/200.css';
+	import '@fontsource/ibm-plex-mono/300.css';
+	import '@fontsource/ibm-plex-mono/400.css';
+	import '@fontsource-variable/manrope';
 	import favicon from '#lib/assets/favicon.svg';
 	import { app } from '#lib/app.svelte.js';
 	import SignIn from '#lib/components/SignIn.svelte';
@@ -23,12 +27,6 @@
 <svelte:head>
 	<title>HumiFocus</title>
 	<link rel="icon" href={favicon} />
-	<link rel="preconnect" href="https://fonts.googleapis.com" />
-	<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin="anonymous" />
-	<link
-		rel="stylesheet"
-		href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@200;300;400&family=Manrope:wght@400;500;600&display=swap"
-	/>
 </svelte:head>
 
 {#if !app.ready}
