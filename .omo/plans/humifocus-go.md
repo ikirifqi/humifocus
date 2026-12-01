@@ -330,7 +330,7 @@ Rules that hold for every todo:
   Commit: Y | chore: add agpl-3.0 license / chore: ignore build output, databases and agent state / build: pin toolchain with mise / build: add go module and version command / build: add makefile for go builds / build: configure golangci-lint
   Recommended task executor category: unspecified-low - small multi-file scaffold with fixed contents.
 
-- [ ] 3. Timer rules as pure Go, written test-first
+- [x] 3. Timer rules as pure Go, written test-first
   What to do: `internal/timer` with types `Note{At int64; Text string}`, `Timer{ProjectID string; StartedAt, ResumedAt, Acc int64; Paused bool; Notes []Note}`, `Session{Start, End, TotalMs int64; ProjectID string; Notes []Note}` (JSON tags match contract G) and functions `DayStart`, `DayEnd`, `SessionOf`, `Expired`, `Seen`, `Start`, `Pause`, `AddNote`, `EditNote`, `RemoveNote` per contract F. Every function takes `now` (epoch ms) and `*time.Location` as arguments; no I/O, no `time.Now`. Write the table tests first, watch them fail, then implement.
   Must NOT do: read the clock; import `database/sql` or `net/http`; add 24 hours to step a day.
   Closes: GAP-2, GAP-4
