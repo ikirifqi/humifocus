@@ -4,31 +4,19 @@ import {
 	addDoc,
 	collection,
 	doc,
-	documentId,
 	onSnapshot,
 	orderBy,
 	query,
 	runTransaction,
-	serverTimestamp,
 	setDoc,
 	updateDoc,
 	waitForPendingWrites,
-	where,
-	writeBatch,
 	type DocumentReference,
 	type Transaction
 } from 'firebase/firestore';
 import { MediaQuery } from 'svelte/reactivity';
 import { auth, db } from '#lib/firebase.js';
 import { endOfDay, startOfDay } from '#lib/format.js';
-import { DEFAULT_CITY, citySlug } from '#lib/prayer.js';
-import {
-	decodeMonths,
-	encodeMonths,
-	timetableId,
-	type ParsedTimetable,
-	type Timetable
-} from '#lib/timetable.js';
 
 export const PALETTE = [
 	'#4f7fd9',
@@ -84,11 +72,6 @@ type Theme = 'system' | 'light' | 'dark';
  * - `users/{uid}`: `UserDoc`, settings and the running timer, so every device sees it
  * - `users/{uid}/projects/{id}`: `Project` fields plus `createdAt`
  * - `users/{uid}/sessions/{id}`: `Session` fields keyed by the start, finished or still running
- *
- * Shared by every signed-in user, keyed by `citySlug`:
- * - `prayerTimetables/{slug}_{year}`: a `Timetable`, with its months encoded by `encodeMonths`
- * - `prayerCities/{slug}`: `{ name }` of each city with an upload, to list them without
- *   downloading every timetable
  */
 interface UserDoc {
 	city?: string | null;
@@ -128,12 +111,8 @@ class App {
 	timer = $state.raw<Timer | null>(null);
 	/** Project chosen while no timer runs, kept on this device until `start`. */
 	selected = $state<string | null>(null);
-	/** Prayer timetable city; `null` uses the default. */
+	/** Prayer city; `null` uses the default. */
 	city = $state<string | null>(null);
-	/** Uploaded prayer timetables of the prayer timetable city, for every year. */
-	timetables = $state.raw<Timetable[]>([]);
-	/** Names of the cities with uploaded prayer timetables. */
-	timetableCities = $state.raw<string[]>([]);
 	/** Ticks every 250ms while the timer runs, and every 15s otherwise. */
 	now = $state(Date.now());
 	online = $state(browser ? navigator.onLine : true);
@@ -193,8 +172,6 @@ class App {
 			this.timer = null;
 			this.selected = null;
 			this.city = null;
-			this.timetables = [];
-			this.timetableCities = [];
 			this.#ended = null;
 			this.busy = false;
 			this.ready = !user;
@@ -205,7 +182,7 @@ class App {
 	/** Mirror the user's documents into state. Returns a function that stops listening. */
 	#listen(uid: string) {
 		const user = doc(db, 'users', uid);
-		let pending = ['user', 'projects', 'sessions', 'timetables', 'cities'];
+		let pending = ['user', 'projects', 'sessions'];
 		const loaded = (key: string) => {
 			pending = pending.filter((k) => k !== key);
 			if (pending.length === 0) this.ready = true;
@@ -214,35 +191,6 @@ class App {
 		const failed = (key: string) => (err: unknown) => {
 			fail(err);
 			loaded(key);
-		};
-
-		// Timetables follow the city: only its own are downloaded, whatever else has been uploaded.
-		let timetablesOf: string | undefined;
-		let unlistenTimetables = () => {};
-		const listenTimetables = (city: string | null) => {
-			const slug = citySlug(city ?? DEFAULT_CITY);
-			if (slug === timetablesOf) return;
-			timetablesOf = slug;
-			unlistenTimetables();
-			this.timetables = [];
-			unlistenTimetables = onSnapshot(
-				query(
-					collection(db, 'prayerTimetables'),
-					where(documentId(), '>', slug + '_'),
-					where(documentId(), '<', slug + '_~')
-				),
-				(snap) => {
-					this.timetables = snap.docs.flatMap((d) => {
-						const data = d.data({ serverTimestamps: 'estimate' });
-						const months = decodeMonths(data.months, data.year);
-						if (!months) return [];
-						const { city, year, tz, uploadedBy, uploadedAt } = data;
-						return [{ city, year, tz, months, uploadedBy, uploadedAt: uploadedAt.toMillis() }];
-					});
-					loaded('timetables');
-				},
-				failed('timetables')
-			);
 		};
 
 		let opened = false;
@@ -259,7 +207,6 @@ class App {
 					// makes to the timer, such as a pause or a note. Other devices save their own.
 					if (!opened || snap.metadata.hasPendingWrites) this.save();
 					opened = true;
-					listenTimetables(this.city);
 					loaded('user');
 				},
 				failed('user')
@@ -284,19 +231,10 @@ class App {
 					loaded('sessions');
 				},
 				failed('sessions')
-			),
-			onSnapshot(
-				collection(db, 'prayerCities'),
-				(snap) => {
-					this.timetableCities = snap.docs.map((d) => d.data().name);
-					loaded('cities');
-				},
-				failed('cities')
 			)
 		];
 		return () => {
 			unsubscribers.forEach((unsubscribe) => unsubscribe());
-			unlistenTimetables();
 		};
 	}
 
@@ -327,24 +265,6 @@ class App {
 
 	setCity(city: string) {
 		setDoc(this.#userDoc(), { city }, { merge: true }).catch(fail);
-	}
-
-	/**
-	 * Share a city's timetable for a year with every user, replacing any earlier upload. The
-	 * returned promise settles once the server accepts or refuses it.
-	 */
-	uploadTimetable({ city, year, tz, months }: ParsedTimetable) {
-		const batch = writeBatch(db);
-		batch.set(doc(db, 'prayerTimetables', timetableId(city, year)), {
-			city,
-			year,
-			tz,
-			months: encodeMonths(months),
-			uploadedBy: this.#userDoc().id,
-			uploadedAt: serverTimestamp()
-		});
-		batch.set(doc(db, 'prayerCities', citySlug(city)), { name: city });
-		return batch.commit();
 	}
 
 	/** Whether the timer can be changed now: online, and no earlier change still on its way. */

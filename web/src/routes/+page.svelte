@@ -16,7 +16,7 @@
 	);
 	const allTotal = $derived(today.reduce((t, s) => t + s.totalMs, 0));
 
-	const place = $derived(findPlace(app.city, app.timetables));
+	const place = $derived(findPlace(app.city));
 	const next = $derived(nextPrayer(app.now, place));
 	const nextIn = $derived.by(() => {
 		const m = Math.round((next?.inHours ?? 0) * 60);
@@ -55,7 +55,7 @@
 						<span class="prayer-at">{next.at} · {place.name}</span>
 					{:else}
 						<span class="prayer-name">Prayer times</span>
-						<span class="prayer-at">No timetable · {place.name}</span>
+						<span class="prayer-at">{place.name}</span>
 					{/if}
 				</span>
 			</button>

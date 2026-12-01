@@ -1,5 +1,4 @@
 import { formatHours } from './format';
-import type { Timetable } from './timetable';
 
 export interface City {
 	lat: number;
@@ -24,14 +23,6 @@ export const CITIES: Record<string, City> = {
 };
 
 export const DEFAULT_CITY = 'Jakarta';
-
-/**
- * Identifies a city regardless of case and punctuation. It keys the city's uploaded timetables
- * in Firestore, and `firestore.rules` derives the same slug.
- */
-export function citySlug(city: string) {
-	return city.toLowerCase().replace(/[^a-z0-9]+/g, '-');
-}
 
 export const PRAYERS = ['Fajr', 'Sunrise', 'Dhuhr', 'Asr', 'Maghrib', 'Isha'] as const;
 export type Prayer = (typeof PRAYERS)[number];
@@ -96,41 +87,25 @@ export function prayerTimes(date: Date, c: City): PrayerTimes {
 	return out;
 }
 
-/** Somewhere to show prayer times for: a listed city, a city with uploaded timetables, or both. */
+/** A listed city to show calculated prayer times for. */
 export interface Place {
 	name: string;
 	/** UTC offset in hours. */
 	tz: number;
-	/** Calculation method, or `null` when the times only come from uploaded timetables. */
-	method: string | null;
-	/** The uploaded timetable for a year, if any. */
-	timetable(year: number): Timetable | null;
-	/** Times for a calendar date, or `null` when there are none. */
-	times(date: Date): PrayerTimes | null;
+	/** Calculation method. */
+	method: string;
+	/** Calculated times for a calendar date. */
+	times(date: Date): PrayerTimes;
 }
 
-/** Listed cities first, then the other cities with uploaded timetables. */
-export function placeNames(uploaded: string[]) {
-	return [...Object.keys(CITIES), ...uploaded.filter((c) => !CITIES[c]).sort()];
-}
-
-/** The named place, or the default city when there is no such place. Uploads beat calculation. */
-export function findPlace(name: string | null, timetables: Timetable[]): Place {
-	const own = name ? timetables.filter((t) => citySlug(t.city) === citySlug(name)) : [];
-	const city = name ? CITIES[name] : undefined;
-	if (!name || (!city && own.length === 0)) return findPlace(DEFAULT_CITY, timetables);
-
-	const timetable = (year: number) => own.find((t) => t.year === year) ?? null;
+/** The named city, or the default city when there is no such city. */
+export function findPlace(name: string | null): Place {
+	const city = (name ? CITIES[name] : undefined) ?? CITIES[DEFAULT_CITY];
 	return {
-		name,
-		tz: city?.tz ?? own.reduce((a, t) => (t.year > a.year ? t : a)).tz,
-		method: city?.method ?? null,
-		timetable,
-		times(date) {
-			const t = timetable(date.getFullYear());
-			if (t) return t.months[date.getMonth()][date.getDate() - 1];
-			return city ? prayerTimes(date, city) : null;
-		}
+		name: name ?? DEFAULT_CITY,
+		tz: city.tz,
+		method: city.method,
+		times: (date) => prayerTimes(date, city)
 	};
 }
 

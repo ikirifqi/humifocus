@@ -2,35 +2,23 @@
 	import { app } from '#lib/app.svelte.js';
 	import { clickOutside } from '#lib/click-outside.js';
 	import { formatHours } from '#lib/format.js';
-	import {
-		CITIES,
-		PRAYERS,
-		findPlace,
-		nearestCity,
-		nextPrayer,
-		placeNames,
-		placeToday
-	} from '#lib/prayer.js';
-	import { parseTimetableCsv } from '#lib/timetable.js';
+	import { CITIES, PRAYERS, findPlace, nearestCity, nextPrayer, placeToday } from '#lib/prayer.js';
 
 	let { open = $bindable(false) }: { open?: boolean } = $props();
 
 	const CITY_MENU_WIDTH = 220;
 
 	let dialog: HTMLDialogElement;
-	let fileInput: HTMLInputElement;
 	let cityBtn: HTMLButtonElement;
 	let monthOffset = $state(0);
 	let cityOpen = $state(false);
 	let cityMenu = $state({ top: 0, left: 0, maxHeight: 0 });
 	let locating = $state(false);
-	let uploadError = $state('');
 
-	const place = $derived(findPlace(app.city, app.timetables));
+	const place = $derived(findPlace(app.city));
 	const today = $derived(placeToday(app.now, place).today);
 	const next = $derived(nextPrayer(app.now, place));
 	const month = $derived(new Date(today.getFullYear(), today.getMonth() + monthOffset, 1));
-	const timetable = $derived(place.timetable(month.getFullYear()));
 	const rows = $derived.by(() => {
 		const days = new Date(month.getFullYear(), month.getMonth() + 1, 0).getDate();
 		return Array.from({ length: days }, (_, i) => {
@@ -46,7 +34,6 @@
 	$effect(() => {
 		if (open) {
 			monthOffset = 0;
-			uploadError = '';
 			dialog.showModal();
 		} else {
 			dialog.close();
@@ -74,7 +61,6 @@
 		cityOpen = false;
 		locating = false;
 		monthOffset = 0;
-		uploadError = '';
 	}
 
 	function locate() {
@@ -86,28 +72,6 @@
 			{ timeout: 6000 }
 		);
 	}
-
-	async function upload() {
-		const file = fileInput.files?.[0];
-		fileInput.value = '';
-		if (!file) return;
-		try {
-			const timetable = parseTimetableCsv(await file.text());
-			// The upload shows at once from the local cache; the server's answer comes later.
-			const saved = app.uploadTimetable(timetable);
-			pickCity(timetable.city);
-			// Open on the uploaded year: this month, or January of another year.
-			if (timetable.year !== today.getFullYear()) {
-				monthOffset = (timetable.year - today.getFullYear()) * 12 - today.getMonth();
-			}
-			await saved;
-		} catch (err) {
-			uploadError = `Couldn't upload ${file.name}. ${err instanceof Error ? err.message : err}`;
-		}
-	}
-
-	const uploadedOn = (t: number) =>
-		new Date(t).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' });
 </script>
 
 <!-- The city menu is placed for the window it opened in. -->
@@ -124,10 +88,7 @@
 			<div class="title">
 				<span id="prayer-title">Prayer timetable</span>
 				<span class="sub"
-					>{place.name} · {timetable ? 'Uploaded timetable' : (place.method ?? 'No timetable')} · UTC{place.tz >=
-					0
-						? '+'
-						: ''}{place.tz}</span
+					>{place.name} · {place.method} · UTC{place.tz >= 0 ? '+' : ''}{place.tz}</span
 				>
 			</div>
 			<div class="controls">
@@ -177,38 +138,18 @@
 								>{locating ? 'Locating…' : 'Use my location'}
 							</button>
 							<div class="sep"></div>
-							{#each placeNames(app.timetableCities) as name (name)}
+							{#each Object.keys(CITIES) as name (name)}
 								<button
 									class="city-item"
 									class:selected={name === place.name}
 									onclick={() => pickCity(name)}
 								>
-									<span>{name}</span><span class="method">{CITIES[name]?.method ?? 'Uploaded'}</span
-									>
-								</button>
+									<span>{name}</span><span class="method">{CITIES[name].method}</span></button
+								>
 							{/each}
 						</div>
 					{/if}
 				</div>
-				<input bind:this={fileInput} type="file" accept=".csv,text/csv" hidden onchange={upload} />
-				<button
-					class="ctl square"
-					onclick={() => fileInput.click()}
-					title="Upload a year of prayer times as CSV"
-					aria-label="Upload timetable CSV"
-				>
-					<svg
-						width="16"
-						height="16"
-						viewBox="0 0 24 24"
-						fill="none"
-						stroke="currentColor"
-						stroke-width="1.8"
-						stroke-linecap="round"
-						stroke-linejoin="round"
-						><path d="M12 15V4M7 9l5-5 5 5"></path><path d="M4 19h16"></path></svg
-					>
-				</button>
 				<div class="month-nav">
 					<button class="ctl square" onclick={() => monthOffset--} aria-label="Previous month">
 						<svg
@@ -251,18 +192,6 @@
 				>
 			</button>
 		</div>
-		{#if uploadError}
-			<p class="note error" role="alert">{uploadError}</p>
-		{:else if timetable}
-			<p class="note">
-				Times for {timetable.year} come from a timetable uploaded {uploadedOn(timetable.uploadedAt)}
-				by {timetable.uploadedBy === app.user?.uid ? 'you' : 'another user'}.
-			</p>
-		{:else if !place.method}
-			<p class="note">
-				No timetable uploaded for {place.name} in {month.getFullYear()}. Upload a CSV to fill it in.
-			</p>
-		{/if}
 		<div class="scroll">
 			<table>
 				<thead>
@@ -284,7 +213,7 @@
 							</td>
 							{#each PRAYERS as p (p)}
 								<td class:sunrise={p === 'Sunrise'} class:next={r.isToday && p === next?.name}
-									>{r.times ? formatHours(r.times[p]) : '–'}</td
+									>{formatHours(r.times[p])}</td
 								>
 							{/each}
 						</tr>
@@ -496,18 +425,6 @@
 		font-weight: 500;
 		min-width: 130px;
 		text-align: center;
-	}
-
-	.note {
-		margin: 0;
-		padding: 10px 20px;
-		border-bottom: 1px solid var(--line);
-		font-size: 12px;
-		color: var(--fg2);
-	}
-
-	.note.error {
-		color: var(--danger);
 	}
 
 	.scroll {
