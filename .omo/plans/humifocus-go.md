@@ -363,7 +363,7 @@ Rules that hold for every todo:
   Commit: Y | feat(web): embed the frontend build / feat(web): serve the app shell with cache headers
   Recommended task executor category: unspecified-low - one small handler with table tests.
 
-- [ ] 6. Copy the SvelteKit app from `firebase` into `web/` and make it build there
+- [x] 6. Copy the SvelteKit app from `firebase` into `web/` and make it build there
   What to do: Commit 1, a pure copy: `mkdir -p web`, then `git archive $OLD src static package.json pnpm-lock.yaml pnpm-workspace.yaml .npmrc tsconfig.json vite.config.ts eslint.config.js prettier.config.js .prettierignore | tar -x -C web`, then remove `web/src/lib/AGENTS.md`. Commit 2, the smallest edits that make `pnpm lint`, `pnpm check` and `PUBLIC_FIREBASE_CONFIG= pnpm build` pass inside `web/`: add `web/.gitignore` (`node_modules`, `/build`, `/.svelte-kit`, `vite.config.*.timestamp-*`), drop the `timetable` script from `package.json`, drop `scripts` from `tsconfig.json`'s `include`, and in `vite.config.ts` add `strict: true`, `paths: { relative: false }` and the `/api` proxy of contract I. Commit 3: extend the `Makefile` with a top line `export PUBLIC_FIREBASE_CONFIG =` (an empty value the copied build and type-check accept; todo 19 removes it) and the targets `frontend`, `build`, `lint-web`, `lint-scripts` (skips cleanly while there are no scripts or workflows), `lint`, `check`, `dev`, `dev-web`, `dist` per contract C. Commit 4: `.vscode/extensions.json` from the old one plus `golang.go`.
   Must NOT do: change any component, style or logic in commit 1; copy `scripts/prayer-timetable.ts`, `firebase.json`, `.firebaserc.example`, `firestore.rules`, `.env.example`, `.node-version` or `.github/`; upgrade any dependency.
   Closes: GAP-1
