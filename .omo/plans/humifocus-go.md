@@ -396,7 +396,7 @@ Rules that hold for every todo:
   Commit: Y | build(web): add fontsource packages / feat(web): serve fonts from the app instead of google
   Recommended task executor category: quick - two files and one install.
 
-- [ ] 9. Remove prayer timetable import from the copied frontend
+- [x] 9. Remove prayer timetable import from the copied frontend
   What to do: in `web/src/lib/`: delete `timetable.ts`; in `prayer.ts` drop the `Timetable` import and the `timetables` parameters, `Place.timetable` and `placeNames`' `uploaded` argument, so `findPlace(name)` returns the named built-in city or the default city, `Place.method` is a `string`, and `Place.times(date)` always returns calculated times; drop the header comment's Firestore sentence on `citySlug` and delete `citySlug` if nothing uses it. In `app.svelte.ts` remove `timetables`, `timetableCities`, `uploadTimetable`, the `prayerTimetables` and `prayerCities` listeners, the `timetable.js` import and the now unused Firestore imports; `pending` becomes `['user', 'projects', 'sessions']`. In `components/PrayerDialog.svelte` remove the upload button, the hidden file input, `upload()`, `uploadError`, `uploadedOn`, `fileInput`, both timetable notes and the `.note` styles; the subtitle shows `{place.name} · {place.method} · UTC±N`; the city menu lists `Object.keys(CITIES)` with each method. In `routes/+page.svelte` call `findPlace(app.city)` and drop the "No timetable" branch.
   Must NOT do: change the calculation in `prayerTimes`, the built-in `CITIES`, `nextPrayer`, `nearestCity` or "Use my location"; add the feature flag yet (todo 19).
   Closes: GAP-7
