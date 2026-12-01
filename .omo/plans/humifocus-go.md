@@ -385,7 +385,7 @@ Rules that hold for every todo:
   Commit: Y | feat(store): open sqlite and apply embedded migrations / feat(store): users and logins / feat(store): projects and sessions / feat(store): the running timer and revisions
   Recommended task executor category: unspecified-high - a multi-file data layer with concurrency and migration cases.
 
-- [ ] 8. Bundle the fonts instead of loading them from Google
+- [x] 8. Bundle the fonts instead of loading them from Google
   What to do: in `web/`, `pnpm add @fontsource/ibm-plex-mono @fontsource-variable/manrope`; in `src/routes/+layout.svelte` remove the two `preconnect` links and the Google Fonts stylesheet link and import `@fontsource/ibm-plex-mono/200.css`, `/300.css`, `/400.css` and `@fontsource-variable/manrope`; in `src/app.css` make `--sans` start with `'Manrope Variable', Manrope`.
   Must NOT do: change any weight, size or other style; add other font packages.
   Closes: GAP-6
