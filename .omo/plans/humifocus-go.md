@@ -374,7 +374,7 @@ Rules that hold for every todo:
   Commit: Y | chore(web): copy the sveltekit app from the firebase branch / build(web): build the copied app inside web / build: build and embed the frontend from make / chore: recommend editor extensions
   Recommended task executor category: unspecified-low - mechanical copy plus a handful of config edits.
 
-- [ ] 7. SQLite store: open, migrate, and the queries for users, logins, projects, sessions and the timer
+- [x] 7. SQLite store: open, migrate, and the queries for users, logins, projects, sessions and the timer
   What to do: `internal/store` with `Open(ctx, path)` (DSN, pool and migration rules of contract E), `migrations/0001_init.sql` (the schema of contract E, embedded), `ids.go`, and methods: `CreateUser`, `UserByEmail`, `UserByID`, `ListUsers`, `SetPassword` (also deletes that user's logins), `DeleteUser`, `SetTimezone`, `SetCity`, `Revisions(ids)`; `CreateLogin`, `LoginUser(tokenHash, now)`, `ExtendLogin`, `DeleteLogin`, `PurgeLogins(now)`; `CreateProject`, `UpdateProject`, `ListProjects` (with `LoggedMs`); `UpsertSession`, `SessionsBetween(user, from, to)`; `Timer(user)`, `PutTimer`, `DeleteTimer`; and `Mutate(ctx, userID, fn)` that runs `fn` in one transaction and increments `users.revision` once when `fn` reports a change. Typed errors `ErrNotFound`, `ErrEmailTaken`. Adds `modernc.org/sqlite`; let `go mod tidy` choose `modernc.org/libc` and never bump it by hand.
   Must NOT do: add a foreign key from `timers` or `sessions` to `projects`; use an ORM or a migration library; open more than one connection; write SQL outside this package.
   Closes: GAP-8, GAP-1
