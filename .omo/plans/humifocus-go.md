@@ -341,7 +341,7 @@ Rules that hold for every todo:
   Commit: Y | feat(timer): turn a timer into a session / feat(timer): start, pause and switch rules / feat(timer): session notes
   Recommended task executor category: deep-low - correctness of the central rules, settled by reading the old code.
 
-- [ ] 4. Password hashing, login tokens and login throttle
+- [x] 4. Password hashing, login tokens and login throttle
   What to do: `internal/auth` with `ValidatePassword` (8 to 200 characters), `HashPassword`, `VerifyPassword`, `DummyVerify`, `NewToken() (plain string, hash []byte)`, `HashToken`, and `Throttle` (`Blocked(key) (bool, time.Duration)`, `Fail(key)`, `Reset(key)`) with an injected clock, all per contract H. Adds `golang.org/x/crypto`.
   Must NOT do: use bcrypt; store or log a plain token or password; use `math/rand`.
   Closes: GAP-8
