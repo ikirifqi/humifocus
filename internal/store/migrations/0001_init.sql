@@ -1,0 +1,22 @@
+CREATE TABLE users (
+  id TEXT PRIMARY KEY, email TEXT NOT NULL UNIQUE, password_hash TEXT NOT NULL,
+  timezone TEXT NOT NULL DEFAULT '', city TEXT,
+  revision INTEGER NOT NULL DEFAULT 0, created_at INTEGER NOT NULL) STRICT;
+CREATE TABLE logins (
+  token_hash BLOB PRIMARY KEY,
+  user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  created_at INTEGER NOT NULL, expires_at INTEGER NOT NULL) STRICT;
+CREATE TABLE projects (
+  id TEXT PRIMARY KEY,
+  user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  name TEXT NOT NULL, color TEXT NOT NULL, created_at INTEGER NOT NULL) STRICT;
+CREATE INDEX projects_by_user ON projects(user_id, created_at, id);
+CREATE TABLE timers (
+  user_id TEXT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+  project_id TEXT NOT NULL, started_at INTEGER NOT NULL, resumed_at INTEGER NOT NULL,
+  acc INTEGER NOT NULL, paused INTEGER NOT NULL, notes TEXT NOT NULL) STRICT;
+CREATE TABLE sessions (
+  user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  start INTEGER NOT NULL, "end" INTEGER NOT NULL, total_ms INTEGER NOT NULL,
+  project_id TEXT NOT NULL, notes TEXT NOT NULL,
+  PRIMARY KEY (user_id, start)) STRICT, WITHOUT ROWID;
