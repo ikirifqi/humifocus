@@ -1,22 +1,9 @@
 import { browser } from '$app/env';
-import { onAuthStateChanged, signInWithEmailAndPassword, signOut, type User } from 'firebase/auth';
-import {
-	addDoc,
-	collection,
-	doc,
-	onSnapshot,
-	orderBy,
-	query,
-	runTransaction,
-	setDoc,
-	updateDoc,
-	waitForPendingWrites,
-	type DocumentReference,
-	type Transaction
-} from 'firebase/firestore';
 import { MediaQuery } from 'svelte/reactivity';
-import { auth, db } from '#lib/firebase.js';
-import { endOfDay, startOfDay } from '#lib/format.js';
+import * as api from '#lib/api.js';
+import type { Note, Project, Result, Session, State, Timer } from '#lib/api.js';
+
+export type { Note, Project, Session } from '#lib/api.js';
 
 export const PALETTE = [
 	'#4f7fd9',
@@ -29,59 +16,14 @@ export const PALETTE = [
 	'#7a8a99'
 ];
 
-export interface Project {
-	id: string;
-	name: string;
-	color: string;
-}
-
-export interface Note {
-	at: number;
-	text: string;
-}
-
-export interface Session {
-	id: string;
-	start: number;
-	end: number;
-	totalMs: number;
-	projectId: string;
-	notes: Note[];
-	live?: boolean;
-}
-
-/** The session currently being timed. */
-interface Timer {
-	projectId: string;
-	startedAt: number;
-	/** When the timer last started counting, after a pick or a resume. */
-	resumedAt: number;
-	/** Time counted before `resumedAt`. */
-	acc: number;
-	paused: boolean;
-	notes: Note[];
-}
-
-/** A change to the timer, given the server's timer, to run inside a transaction. */
-type TimerAction = (tx: Transaction, timer: Timer | null, user: DocumentReference) => void;
-
 type Theme = 'system' | 'light' | 'dark';
+type User = Pick<State['user'], 'id' | 'email'>;
+type CachedState = { userId: string; savedAt: number; state: State };
 
-/**
- * Firestore layout, all owned by one user:
- * - `users/{uid}`: `UserDoc`, settings and the running timer, so every device sees it
- * - `users/{uid}/projects/{id}`: `Project` fields plus `createdAt`
- * - `users/{uid}/sessions/{id}`: `Session` fields keyed by the start, finished or still running
- */
-interface UserDoc {
-	city?: string | null;
-	timer?: Timer | null;
-}
-
-/** The theme is a per-device preference, kept out of Firestore so it applies before sign-in. */
+/** The theme is a per-device preference, kept locally so it applies before sign-in. */
 const THEME_KEY = 'humifocus:theme';
-
-const DELETED: Project = { id: '', name: 'Deleted project', color: '#999' };
+const STATE_KEY = 'humifocus:state';
+const DELETED: Project = { id: '', name: 'Deleted project', color: '#999', loggedMs: 0 };
 
 /** Sum of logged time per project id. */
 export function totalsByProject(sessions: Session[]) {
@@ -95,36 +37,36 @@ function loadTheme(): Theme {
 	return saved === 'light' || saved === 'dark' ? saved : 'system';
 }
 
-// Writes apply to the local cache at once and reach the server when online, so a rejection
-// means the server refused the write, such as when it breaks the security rules.
 const fail = (err: unknown) => console.error('HumiFocus sync failed:', err);
 
 class App {
-	/** The signed-in Firebase user, or `null` when signed out. */
+	/** The signed-in user, or `null` when signed out. */
 	user = $state.raw<User | null>(null);
-	/** False until the session is restored and, when signed in, the user's data has loaded. */
+	/** False until a cached state is restored or the initial request settles. */
 	ready = $state(false);
 	theme = $state<Theme>(loadTheme());
-	// The lists and timer mirror Firestore snapshots: they are replaced, never mutated in place.
+	// The lists and timer mirror server snapshots: they are replaced, never mutated in place.
 	projects = $state.raw<Project[]>([]);
 	sessions = $state.raw<Session[]>([]);
 	timer = $state.raw<Timer | null>(null);
+	features = $state.raw<State['features']>({ prayer: false });
 	/** Project chosen while no timer runs, kept on this device until `start`. */
 	selected = $state<string | null>(null);
 	/** Prayer city; `null` uses the default. */
 	city = $state<string | null>(null);
 	/** Ticks every 250ms while the timer runs, and every 15s otherwise. */
 	now = $state(Date.now());
-	online = $state(browser ? navigator.onLine : true);
+	#connected = $state(browser ? navigator.onLine : true);
+	#networkFailed = $state(false);
+	online = $derived(this.#connected && !this.#networkFailed);
 	/** True from a timer action until the server takes it, so the next one waits its turn. */
 	busy = $state(false);
 
-	#unlisten: (() => void) | null = null;
-	/** Start of the earlier day's timer `endDay` last tried, so it is not retried on every tick. */
-	#ended: number | null = null;
-	#saving = false;
-	#saveAgain = false;
-
+	#offset = 0;
+	#revision = -1;
+	#auth = 0;
+	#timezoneReported = false;
+	#stream: EventSource | null = null;
 	#systemDark = new MediaQuery('(prefers-color-scheme: dark)');
 	dark = $derived(this.theme === 'system' ? this.#systemDark.current : this.theme === 'dark');
 
@@ -140,15 +82,11 @@ class App {
 			: 0
 	);
 
-	/**
-	 * Finished sessions plus the running one, if any. The running session's stored copy, keyed by
-	 * its start, lags the clock, so the live row replaces it.
-	 */
+	/** Finished sessions plus the running one, if any. */
 	allSessions: Session[] = $derived.by(() => {
 		if (!this.timer) return this.sessions;
-		const stored = String(this.timer.startedAt);
 		return [
-			...this.sessions.filter((s) => s.id !== stored),
+			...this.sessions,
 			{
 				id: 'live',
 				start: this.timer.startedAt,
@@ -161,87 +99,131 @@ class App {
 		];
 	});
 
-	/** Follow Firebase Auth, loading each signed-in user's data in turn. */
 	connect() {
-		return onAuthStateChanged(auth, (user) => {
-			this.#unlisten?.();
-			this.#unlisten = null;
-			this.user = user;
-			this.projects = [];
-			this.sessions = [];
-			this.timer = null;
-			this.selected = null;
-			this.city = null;
-			this.#ended = null;
-			this.busy = false;
-			this.ready = !user;
-			if (user) this.#unlisten = this.#listen(user.uid);
+		try {
+			const cached = JSON.parse(localStorage.getItem(STATE_KEY) ?? 'null') as CachedState | null;
+			if (cached && cached.state?.user?.id === cached.userId) {
+				const { state, savedAt } = cached;
+				this.#apply({ ...state, now: state.now + (Date.now() - savedAt) });
+				this.#revision = -1;
+			}
+		} catch {
+			localStorage.removeItem(STATE_KEY);
+		}
+		void this.#refresh();
+
+		document.addEventListener('visibilitychange', () => {
+			if (document.hidden) this.#closeStream();
+			else void this.#refresh();
 		});
+		addEventListener('online', () => {
+			this.#connected = true;
+			void this.#refresh();
+		});
+		addEventListener('offline', () => {
+			this.#connected = false;
+			this.#closeStream();
+		});
+		setInterval(() => {
+			const t = Date.now() + this.#offset;
+			if ((this.timer && !this.timer.paused) || t - this.now >= 15000) this.now = t;
+		}, 250);
 	}
 
-	/** Mirror the user's documents into state. Returns a function that stops listening. */
-	#listen(uid: string) {
-		const user = doc(db, 'users', uid);
-		let pending = ['user', 'projects', 'sessions'];
-		const loaded = (key: string) => {
-			pending = pending.filter((k) => k !== key);
-			if (pending.length === 0) this.ready = true;
-		};
-		// A failed listener still counts as loaded, so the app opens instead of staying blank.
-		const failed = (key: string) => (err: unknown) => {
-			fail(err);
-			loaded(key);
-		};
+	#apply(state: State) {
+		const sameUser = this.user?.id === state.user.id;
+		// A slow refresh must not replace a newer mutation response.
+		if (sameUser && state.revision < this.#revision) return;
+		const previous = sameUser ? this.timer : null;
+		const { id, email } = state.user;
+		this.user = { id, email };
+		this.features = state.features;
+		this.city = state.city;
+		this.timer = state.timer;
+		this.projects = state.projects;
+		this.sessions = state.sessions;
+		this.#revision = state.revision;
+		const savedAt = Date.now();
+		this.#offset = state.now - savedAt;
+		this.now = state.now;
+		localStorage.setItem(STATE_KEY, JSON.stringify({ userId: id, savedAt, state }));
 
-		let opened = false;
-		const unsubscribers = [
-			onSnapshot(
-				user,
-				(snap) => {
-					const data = snap.data() as UserDoc | undefined;
-					this.city = data?.city ?? null;
-					this.timer = data?.timer ?? null;
-					// A timer started on any device replaces the choice waiting for `start`.
-					if (this.timer) this.selected = null;
-					// Save the running session on opening the app and after each change this device
-					// makes to the timer, such as a pause or a note. Other devices save their own.
-					if (!opened || snap.metadata.hasPendingWrites) this.save();
-					opened = true;
-					loaded('user');
-				},
-				failed('user')
-			),
-			onSnapshot(
-				query(collection(user, 'projects'), orderBy('createdAt')),
-				(snap) => {
-					this.projects = snap.docs.map((d) => {
-						const { name, color } = d.data();
-						return { id: d.id, name, color };
-					});
-					// Drop the choice waiting for `start` if its project was deleted, on any device.
-					if (!this.projects.some((p) => p.id === this.selected)) this.selected = null;
-					loaded('projects');
-				},
-				failed('projects')
-			),
-			onSnapshot(
-				query(collection(user, 'sessions'), orderBy('start')),
-				(snap) => {
-					this.sessions = snap.docs.map((d) => ({ id: d.id, ...d.data() }) as Session);
-					loaded('sessions');
-				},
-				failed('sessions')
-			)
-		];
-		return () => {
-			unsubscribers.forEach((unsubscribe) => unsubscribe());
+		// A timer started on any device replaces the choice waiting for `start`.
+		// Drop the choice waiting for `start` if its project was deleted, on any device.
+		if (this.timer || !sameUser || !this.projects.some((p) => p.id === this.selected)) {
+			this.selected = null;
+		}
+		if (
+			!this.timer &&
+			!this.selected &&
+			previous &&
+			this.projects.some((p) => p.id === previous.projectId)
+		) {
+			this.selected = previous.projectId;
+		}
+		this.ready = true;
+	}
+
+	#clear() {
+		this.#auth++;
+		this.#closeStream();
+		localStorage.removeItem(STATE_KEY);
+		this.user = null;
+		this.features = { prayer: false };
+		this.city = null;
+		this.timer = null;
+		this.projects = [];
+		this.sessions = [];
+		this.selected = null;
+		this.#revision = -1;
+		this.#offset = 0;
+		this.now = Date.now();
+		this.ready = true;
+	}
+
+	async #accept(call: Promise<Result>, reportTimezone = false) {
+		const auth = this.#auth;
+		const result = await call;
+		if (auth !== this.#auth) return result;
+		this.#networkFailed = result.kind === 'network';
+		if (result.kind === 'ok') {
+			this.#apply(result.data);
+			if (reportTimezone && !this.#timezoneReported) {
+				const timezone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+				if (timezone !== result.data.user.timezone) {
+					this.#timezoneReported = true;
+					void this.#accept(api.putTimezone(timezone));
+				}
+			}
+		} else if (result.kind === 'stale') this.#apply(result.state);
+		else if (result.kind === 'unauthorized') this.#clear();
+		else if (result.kind === 'http') fail(result);
+		return result;
+	}
+
+	async #refresh(openStream = true) {
+		const result = await this.#accept(api.getState(), true);
+		this.ready = true;
+		if (openStream && result.kind === 'ok') this.#openStream();
+	}
+
+	#openStream() {
+		if (this.#stream || !this.user || document.hidden || !this.online) return;
+		const stream = api.events();
+		this.#stream = stream;
+		stream.addEventListener('change', () => {
+			if (this.#stream === stream) void this.#refresh();
+		});
+		stream.onerror = () => {
+			if (this.#stream !== stream) return;
+			if (stream.readyState === EventSource.CLOSED) this.#closeStream();
+			void this.#refresh(false);
 		};
 	}
 
-	/** The signed-in user's document. */
-	#userDoc() {
-		if (!this.user) throw new Error('Not signed in');
-		return doc(db, 'users', this.user.uid);
+	#closeStream() {
+		this.#stream?.close();
+		this.#stream = null;
 	}
 
 	projectOf(id: string) {
@@ -249,14 +231,20 @@ class App {
 	}
 
 	async signIn(email: string, password: string) {
-		await signInWithEmailAndPassword(auth, email, password);
+		const result = await this.#accept(api.login(email, password), true);
+		if (result.kind === 'ok') this.#openStream();
+		return result;
 	}
 
-	signOut() {
-		// Stop listening first, or the listeners fail with permission errors once signed out.
-		this.#unlisten?.();
-		this.#unlisten = null;
-		return signOut(auth);
+	async signOut() {
+		this.#closeStream();
+		const result = await api.logout();
+		this.#networkFailed = result.kind === 'network';
+		if (result.kind === 'ok' || result.kind === 'unauthorized') this.#clear();
+		else {
+			this.#openStream();
+			fail(result);
+		}
 	}
 
 	toggleTheme() {
@@ -264,7 +252,7 @@ class App {
 	}
 
 	setCity(city: string) {
-		setDoc(this.#userDoc(), { city }, { merge: true }).catch(fail);
+		if (this.online && this.features.prayer && this.user) void this.#accept(api.putCity(city));
 	}
 
 	/** Whether the timer can be changed now: online, and no earlier change still on its way. */
@@ -272,31 +260,12 @@ class App {
 		return this.online && !this.busy;
 	}
 
-	/**
-	 * Run a change to the timer in a transaction against the server's timer, the only copy every
-	 * device agrees on. The screen may still show a timer another device has since paused,
-	 * switched, or stopped, so the change runs only while the server's timer is still the one
-	 * shown (`seen`, by its start); otherwise nothing is written and the screen catches up.
-	 *
-	 * A transaction needs the server, so offline the timer cannot change, and one change runs at
-	 * a time. Resolves to whether the change ran, or `null` when it failed.
-	 */
-	async #act(seen: Timer | null | undefined, change: TimerAction) {
-		if (!this.canAct || !this.user) return false;
+	/** The server only changes the timer shown (`seen`, by its start); otherwise the screen catches up. */
+	async #act(seen: Timer | null, call: (seen: number | null) => Promise<Result>) {
+		if (!this.canAct || !this.user) return;
 		this.busy = true;
-		const user = this.#userDoc();
 		try {
-			const ran = await runTransaction(db, async (tx) => {
-				const timer = ((await tx.get(user)).data() as UserDoc | undefined)?.timer ?? null;
-				if (seen !== undefined && timer?.startedAt !== seen?.startedAt) return false;
-				change(tx, timer, user);
-				return true;
-			});
-			if (ran) this.save();
-			return ran;
-		} catch (err) {
-			fail(err);
-			return null;
+			await this.#accept(call(seen?.startedAt ?? null));
 		} finally {
 			this.busy = false;
 		}
@@ -315,101 +284,33 @@ class App {
 	}
 
 	/** Time a project from now, closing the previous session. */
-	async #run(seen: Timer | null, projectId: string) {
-		const ran = await this.#act(seen, (tx, timer, user) => {
-			const now = Date.now();
-			if (timer) closeSession(tx, user, timer, now);
-			const next: Timer = {
-				projectId,
-				startedAt: now,
-				resumedAt: now,
-				acc: 0,
-				paused: false,
-				notes: []
-			};
-			tx.set(user, { timer: next }, { mergeFields: ['timer'] });
-		});
-		if (!ran) return;
-		this.now = Date.now();
-		// Save the new session once it counts, rather than at the next minute, so it is in the
-		// history even if the tab is closed right away.
-		setTimeout(() => this.save(), 1500);
+	#run(seen: Timer | null, projectId: string) {
+		void this.#act(seen, (at) => api.timerStart(projectId, at));
 	}
 
 	togglePause() {
 		if (!this.timer) return;
 		const pause = !this.timer.paused;
-		this.#act(this.timer, (tx, timer, user) => {
-			// Already as asked, such as paused on another device too.
-			if (!timer || timer.paused === pause) return;
-			const now = Date.now();
-			tx.update(
-				user,
-				pause
-					? { 'timer.paused': true, 'timer.acc': timer.acc + Math.max(0, now - timer.resumedAt) }
-					: { 'timer.paused': false, 'timer.resumedAt': now }
-			);
-		}).then(() => (this.now = Date.now()));
-	}
-
-	/**
-	 * Stop a timer left running from an earlier day, logging it up to that day's midnight, so
-	 * each day starts from zero. Its project stays chosen for `start`.
-	 *
-	 * The timer seen here may come from this device's cache, days out of date, while another
-	 * device has since started today's timer. Like every timer change it runs only while the
-	 * server's timer is still this one, so it cannot wipe the other device's running session.
-	 * Offline the rollover waits until the connection returns.
-	 */
-	async endDay() {
-		const seen = this.timer;
-		if (!seen || seen.startedAt >= startOfDay(Date.now())) return;
-		if (!this.canAct || this.#ended === seen.startedAt) return;
-		this.#ended = seen.startedAt;
-		const closed = await this.#act(seen, (tx, timer, user) => {
-			if (timer) closeSession(tx, user, timer, Date.now());
-			tx.set(user, { timer: null }, { mergeFields: ['timer'] });
-		});
-		if (closed === null) setTimeout(() => (this.#ended = null), 60000);
-		if (closed && (!this.timer || this.timer.startedAt === seen.startedAt)) {
-			this.selected = seen.projectId;
-		}
+		void this.#act(this.timer, (at) => api.timerPause(pause, at));
 	}
 
 	addNote(text: string) {
-		if (!this.timer) return;
-		const note = { at: Date.now(), text };
-		this.#act(this.timer, (tx, timer, user) => {
-			if (timer) tx.update(user, { 'timer.notes': [...timer.notes, note] });
-		});
+		if (this.timer) void this.#act(this.timer, (at) => api.noteAdd(text, at));
 	}
 
 	/** Reword a note on the running timer, keeping when it was written and its place. */
 	editNote(at: number, text: string) {
-		if (!this.timer) return;
-		this.#act(this.timer, (tx, timer, user) => {
-			if (!timer) return;
-			const notes = timer.notes.map((n) => (n.at === at ? { at, text } : n));
-			tx.update(user, { 'timer.notes': notes });
-		});
+		if (this.timer) void this.#act(this.timer, (seen) => api.noteEdit(at, text, seen));
 	}
 
 	removeNote(note: Note) {
-		if (!this.timer) return;
-		this.#act(this.timer, (tx, timer, user) => {
-			if (!timer) return;
-			const notes = timer.notes.filter((n) => n.at !== note.at || n.text !== note.text);
-			tx.update(user, { 'timer.notes': notes });
-		});
+		if (this.timer) void this.#act(this.timer, (seen) => api.noteRemove(note.at, seen));
 	}
 
 	saveProject({ id, name, color }: { id: string | null; name: string; color: string }) {
-		const projects = collection(this.#userDoc(), 'projects');
-		const write =
-			id === null
-				? addDoc(projects, { name, color, createdAt: Date.now() })
-				: updateDoc(doc(projects, id), { name, color });
-		write.catch(fail);
+		if (!this.online || !this.user) return;
+		const project = { name, color };
+		void this.#accept(id === null ? api.createProject(project) : api.updateProject(id, project));
 	}
 
 	/**
@@ -418,82 +319,8 @@ class App {
 	 * started on the project from another device is stopped too.
 	 */
 	deleteProject(id: string) {
-		this.#act(undefined, (tx, timer, user) => {
-			tx.delete(doc(user, 'projects', id));
-			if (timer?.projectId !== id) return;
-			closeSession(tx, user, timer, Date.now());
-			tx.set(user, { timer: null }, { mergeFields: ['timer'] });
-		});
+		if (this.canAct && this.user) void this.#accept(api.deleteProject(id));
 	}
-
-	/**
-	 * Store the running session as it stands, under the same id its close will use, so a day is in
-	 * the history before it ends even if the app is closed and never sees midnight.
-	 *
-	 * A save never moves a session backwards. It reads the server's timer and stored session in a
-	 * transaction and writes only when its `end` and `totalMs` are at least the stored ones, so a
-	 * late or stale save cannot undo a later save, a close on another device, or a script's close.
-	 * It never writes the timer, so a timer cleared elsewhere stays cleared. A transaction needs the
-	 * server, so offline a save waits, and runs once on reconnecting after this device's queued
-	 * changes reach the server. Calls made while a save is under way merge into one more save.
-	 */
-	save() {
-		// Offline, a save could only fail and log; going online saves again.
-		if (!this.timer || !navigator.onLine) return;
-		if (this.#saving) {
-			this.#saveAgain = true;
-			return;
-		}
-		this.#saving = true;
-		this.#save()
-			.catch(fail)
-			.finally(() => {
-				this.#saving = false;
-				if (this.#saveAgain) {
-					this.#saveAgain = false;
-					this.save();
-				}
-			});
-	}
-
-	async #save() {
-		await waitForPendingWrites(db);
-		const user = this.#userDoc();
-		await runTransaction(db, async (tx) => {
-			const timer = ((await tx.get(user)).data() as UserDoc | undefined)?.timer;
-			// A timer from an earlier day is closed at its midnight by `endDay`.
-			if (!timer || timer.startedAt < startOfDay(Date.now())) return;
-			const id = String(timer.startedAt);
-			const ref = doc(user, 'sessions', id);
-			const stored = (await tx.get(ref)).data() as Omit<Session, 'id'> | undefined;
-			const session = sessionOf(timer, Date.now());
-			if (!session) return;
-			if (stored && (stored.end > session.end || stored.totalMs > session.totalMs)) return;
-			tx.set(ref, session);
-		});
-	}
-}
-
-/**
- * The session document a timer stands for at `now`, or `null` while it has counted under a
- * second. Every write of a session goes through here, and scripts that close a timer for the app
- * repeat the same arithmetic, so keep them in step.
- */
-function sessionOf(timer: Timer, now: number) {
-	const { acc, paused, resumedAt, startedAt, projectId, notes } = timer;
-	// The timer may have started on another device whose clock runs ahead of this one, so
-	// keep the session from ending before it starts, which the security rules reject. A
-	// session never runs past the midnight after it starts, so it counts toward one day only.
-	const end = Math.min(Math.max(now, startedAt), endOfDay(startedAt));
-	const totalMs = Math.min(acc + (paused ? 0 : Math.max(0, end - resumedAt)), end - startedAt);
-	if (totalMs < 1000) return null;
-	return { start: startedAt, end, totalMs, projectId, notes };
-}
-
-/** Add a timer to the history as a finished session, keyed by its start as its saves are. */
-function closeSession(tx: Transaction, user: DocumentReference, timer: Timer, now: number) {
-	const session = sessionOf(timer, now);
-	if (session) tx.set(doc(user, 'sessions', String(session.start)), session);
 }
 
 export const app = new App();
@@ -505,41 +332,5 @@ if (browser) {
 		$effect(() => {
 			localStorage.setItem(THEME_KEY, app.theme);
 		});
-
-		// Roll over at midnight, or on opening the app the next day.
-		$effect(() => {
-			if (app.timer && app.timer.startedAt < startOfDay(app.now)) app.endDay();
-		});
 	});
-
-	setInterval(() => {
-		const t = Date.now();
-		if ((app.timer && !app.timer.paused) || t - app.now >= 15000) app.now = t;
-	}, 250);
-
-	// Keep the stored running session at most a minute behind, and save it at once when the page
-	// may stop running: hidden, closed, or back online after queuing changes.
-	setInterval(() => {
-		if (app.timer && !app.timer.paused) app.save();
-	}, 60000);
-	document.addEventListener('visibilitychange', () => {
-		if (document.visibilityState === 'hidden') app.save();
-		else atMidnight();
-	});
-
-	// Roll over at midnight even when the clock above is slowed, as in a background tab. Timers
-	// can run late after the computer sleeps, so becoming visible again checks and re-arms it.
-	let midnight: ReturnType<typeof setTimeout> | undefined;
-	function atMidnight() {
-		clearTimeout(midnight);
-		app.now = Date.now();
-		midnight = setTimeout(atMidnight, endOfDay(app.now) - app.now);
-	}
-	atMidnight();
-	addEventListener('pagehide', () => app.save());
-	addEventListener('online', () => {
-		app.online = true;
-		app.save();
-	});
-	addEventListener('offline', () => (app.online = false));
 }

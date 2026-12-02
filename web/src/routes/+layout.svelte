@@ -28,7 +28,7 @@
 </svelte:head>
 
 {#if !app.ready}
-	<!-- Render nothing until Firebase restores the session, so the sign-in screen never flashes. -->
+	<!-- Without a cached state, wait for the first server response instead of flashing sign-in. -->
 {:else if app.user}
 	{@render children()}
 {:else}
