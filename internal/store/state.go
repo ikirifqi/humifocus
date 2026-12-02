@@ -132,6 +132,15 @@ func (s *Store) SessionsInRange(ctx context.Context, userID string, from, to, no
 	return out, nil
 }
 
+// Rollover applies the rollover of contract F alone, in its own write
+// transaction: it closes the user's timer when it reached the midnight of its
+// start day and reports whether it did (the revision then rose by one).
+func (s *Store) Rollover(ctx context.Context, userID string, now int64, defaultLoc *time.Location) (bool, error) {
+	return s.withRollover(ctx, userID, now, defaultLoc, func(*Store, *time.Location) (bool, error) {
+		return false, nil
+	})
+}
+
 // CloseTimer turns the user's running timer into a session through
 // timer.SessionOf (none under one second) and deletes it. It reports
 // whether a timer was running. Call it on a transaction-bound Store.

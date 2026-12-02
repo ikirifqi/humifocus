@@ -152,3 +152,20 @@ func TestDeleteUserCascadesOnlyThatUser(t *testing.T) {
 		t.Fatalf("second DeleteUser err = %v, want ErrNotFound", err)
 	}
 }
+
+func TestTimerUsersListsOnlyUsersWithATimer(t *testing.T) {
+	s, _ := openTemp(t)
+	ctx := t.Context()
+	a, _ := mustUser(t, s, "a@example.com"), mustUser(t, s, "b@example.com")
+	if ids, err := s.TimerUsers(ctx); err != nil || len(ids) != 0 {
+		t.Fatalf("TimerUsers with none = %v, %v", ids, err)
+	}
+	for range 2 {
+		if err := s.PutTimer(ctx, a.ID, &timer.Timer{ProjectID: "p"}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if ids, err := s.TimerUsers(ctx); err != nil || !reflect.DeepEqual(ids, []string{a.ID}) {
+		t.Fatalf("TimerUsers = %v, %v; want [%s]", ids, err, a.ID)
+	}
+}

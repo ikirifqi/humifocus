@@ -28,6 +28,17 @@ func (s *Store) Timer(ctx context.Context, userID string) (*timer.Timer, error) 
 	return &t, nil
 }
 
+// TimerUsers returns the id of every user who has a running timer.
+func (s *Store) TimerUsers(ctx context.Context) ([]string, error) {
+	return queryAll(ctx, s.q, func(row interface{ Scan(...any) error }) (string, error) {
+		var id string
+		if err := row.Scan(&id); err != nil {
+			return "", fmt.Errorf("store: scan timer user: %w", err)
+		}
+		return id, nil
+	}, "SELECT user_id FROM timers ORDER BY user_id")
+}
+
 // PutTimer writes a user's running timer, replacing any previous one.
 func (s *Store) PutTimer(ctx context.Context, userID string, t *timer.Timer) error {
 	notes, err := encodeNotes(t.Notes)
