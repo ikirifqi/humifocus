@@ -87,7 +87,7 @@ bin/humifocus user add --email you@example.com
 bin/humifocus all
 ```
 
-`user add` asks for the password twice without echoing it. Then open <http://127.0.0.1:8080> and sign in. The database is `humifocus.db` in the current directory, created on first use.
+`user add` asks for the password twice without echoing it. Then open <http://127.0.0.1:8080> and sign in. The database is `humifocus.db` in the current directory, created on first use. If port 8080 is taken, choose another address, such as `bin/humifocus all --addr 127.0.0.1:8090`.
 
 There is no sign-up page and no password reset by email: accounts are managed with `humifocus user`.
 
