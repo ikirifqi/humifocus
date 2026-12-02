@@ -73,7 +73,7 @@ func TestLoginSetsSessionCookie(t *testing.T) {
 				t.Fatalf("status = %d, body %q", rec.Code, rec.Body.String())
 			}
 			var got struct {
-				User loginUser `json:"user"`
+				User store.StateUser `json:"user"`
 			}
 			if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil {
 				t.Fatal(err)

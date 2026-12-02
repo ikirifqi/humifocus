@@ -122,13 +122,6 @@ type loginRequest struct {
 	Password string `json:"password"`
 }
 
-// loginUser is the user part of the login answer. Todo 13 replaces the whole
-// login answer with the State of contract G.
-type loginUser struct {
-	ID    string `json:"id"`
-	Email string `json:"email"`
-}
-
 func (s *Server) handleLogin(w http.ResponseWriter, r *http.Request) {
 	var req loginRequest
 	if !decode(w, r, &req) {
@@ -170,7 +163,7 @@ func (s *Server) handleLogin(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.setSessionCookie(w, token)
-	writeJSON(w, http.StatusOK, map[string]loginUser{"user": {ID: u.ID, Email: u.Email}})
+	s.writeState(w, r, u, http.StatusOK, nil)
 }
 
 // tooManyAttempts answers 429 with Retry-After when any key is blocked.

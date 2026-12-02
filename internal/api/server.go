@@ -68,6 +68,7 @@ func (s *Server) routes() {
 	}
 	s.mux.HandleFunc("POST /api/login", s.handleLogin)
 	s.mux.HandleFunc("POST /api/logout", s.handleLogout)
+	s.mux.Handle("GET /api/state", s.requireUser(s.handleState))
 	s.mux.HandleFunc("/api/", func(w http.ResponseWriter, _ *http.Request) {
 		writeError(w, http.StatusNotFound, "not_found")
 	})
