@@ -4,7 +4,6 @@
 	import '@fontsource/ibm-plex-mono/300.css';
 	import '@fontsource/ibm-plex-mono/400.css';
 	import '@fontsource-variable/manrope';
-	import favicon from '#lib/assets/favicon.svg';
 	import { app } from '#lib/app.svelte.js';
 	import SignIn from '#lib/components/SignIn.svelte';
 	import type { LayoutProps } from './$types';
@@ -26,7 +25,6 @@
 
 <svelte:head>
 	<title>HumiFocus</title>
-	<link rel="icon" href={favicon} />
 </svelte:head>
 
 {#if !app.ready}
