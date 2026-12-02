@@ -96,6 +96,7 @@
 					<button
 						bind:this={cityBtn}
 						class="ctl city-btn"
+						disabled={!app.online}
 						onclick={toggleCity}
 						title="Change location"
 						aria-expanded={cityOpen}
@@ -116,7 +117,7 @@
 							></circle></svg
 						>{place.name}
 					</button>
-					{#if cityOpen}
+					{#if cityOpen && app.online}
 						<div
 							class="popover city-menu"
 							style:top="{cityMenu.top}px"

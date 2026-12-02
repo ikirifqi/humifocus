@@ -37,28 +37,31 @@
 			>
 		</div>
 		<nav>
-			<button class="prayer" onclick={() => (prayerOpen = true)} title="Monthly prayer timetable">
-				<svg
-					width="16"
-					height="16"
-					viewBox="0 0 24 24"
-					fill="none"
-					stroke="currentColor"
-					stroke-width="1.6"
-					stroke-linecap="round"
-					stroke-linejoin="round"
-					><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z"></path></svg
-				>
-				<span class="prayer-text">
-					{#if next}
-						<span class="prayer-name">{next.name} <span class="prayer-in">in {nextIn}</span></span>
-						<span class="prayer-at">{next.at} · {place.name}</span>
-					{:else}
-						<span class="prayer-name">Prayer times</span>
-						<span class="prayer-at">{place.name}</span>
-					{/if}
-				</span>
-			</button>
+			{#if app.features.prayer}
+				<button class="prayer" onclick={() => (prayerOpen = true)} title="Monthly prayer timetable">
+					<svg
+						width="16"
+						height="16"
+						viewBox="0 0 24 24"
+						fill="none"
+						stroke="currentColor"
+						stroke-width="1.6"
+						stroke-linecap="round"
+						stroke-linejoin="round"
+						><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z"></path></svg
+					>
+					<span class="prayer-text">
+						{#if next}
+							<span class="prayer-name">{next.name} <span class="prayer-in">in {nextIn}</span></span
+							>
+							<span class="prayer-at">{next.at} · {place.name}</span>
+						{:else}
+							<span class="prayer-name">Prayer times</span>
+							<span class="prayer-at">{place.name}</span>
+						{/if}
+					</span>
+				</button>
+			{/if}
 			<a
 				class="icon-btn"
 				href={resolve('/projects')}
@@ -190,7 +193,9 @@
 	</footer>
 </div>
 
-<PrayerDialog bind:open={prayerOpen} />
+{#if app.features.prayer}
+	<PrayerDialog bind:open={prayerOpen} />
+{/if}
 
 <style>
 	/* The timer fills the screen exactly, like a native app, so the page never scrolls. */
