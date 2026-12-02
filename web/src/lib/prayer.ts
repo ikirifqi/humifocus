@@ -98,11 +98,15 @@ export interface Place {
 	times(date: Date): PrayerTimes;
 }
 
-/** The named city, or the default city when there is no such city. */
+/**
+ * The named city, or the default city when there is no such city. The name is always that of
+ * the city the times are calculated for, never an unlisted one beside another city's times.
+ */
 export function findPlace(name: string | null): Place {
-	const city = (name ? CITIES[name] : undefined) ?? CITIES[DEFAULT_CITY];
+	const listed = name !== null && Object.hasOwn(CITIES, name) ? name : DEFAULT_CITY;
+	const city = CITIES[listed];
 	return {
-		name: name ?? DEFAULT_CITY,
+		name: listed,
 		tz: city.tz,
 		method: city.method,
 		times: (date) => prayerTimes(date, city)
