@@ -33,6 +33,12 @@ func (b *lockedBuffer) String() string {
 // address, its stderr and a channel with its exit code.
 func startServer(t *testing.T, args ...string) (string, *lockedBuffer, <-chan int) {
 	t.Helper()
+	return startCommand(t, "server", args...)
+}
+
+// startCommand runs an http-serving command (server or all) like startServer.
+func startCommand(t *testing.T, name string, args ...string) (string, *lockedBuffer, <-chan int) {
+	t.Helper()
 	listening := make(chan string, 1)
 	serverListening = func(addr string) { listening <- addr }
 	t.Cleanup(func() { serverListening = func(string) {} })
@@ -41,7 +47,7 @@ func startServer(t *testing.T, args ...string) (string, *lockedBuffer, <-chan in
 	done := make(chan int, 1)
 	db := filepath.Join(t.TempDir(), "server.db")
 	go func() {
-		done <- Run(append([]string{"server", "--db", db}, args...), strings.NewReader(""), &lockedBuffer{}, stderr)
+		done <- Run(append([]string{name, "--db", db}, args...), strings.NewReader(""), &lockedBuffer{}, stderr)
 	}()
 	select {
 	case addr := <-listening:

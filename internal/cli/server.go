@@ -28,25 +28,46 @@ func init() {
 	register("server", "run the http server", runServer)
 }
 
+// serverGroups are the settings of every command that serves http.
+var serverGroups = []string{config.GroupDB, config.GroupAddr, config.GroupTimezone,
+	config.GroupPrayer, config.GroupSecure, config.GroupProxy, config.GroupLogLevel}
+
 func runServer(args []string, _ io.Reader, _ io.Writer, stderr io.Writer) int {
-	fs := flag.NewFlagSet("server", flag.ContinueOnError)
+	cfg, ok := parseConfig("server", args, stderr, serverGroups...)
+	if !ok {
+		return 2
+	}
+	return withStore(cfg, func(ctx context.Context, st *store.Store) error {
+		return runHTTP(ctx, cfg, st)
+	})
+}
+
+// parseConfig parses a command's flags for the given config groups. When it
+// reports false the error and usage are already on stderr: exit with 2.
+func parseConfig(name string, args []string, stderr io.Writer, groups ...string) (*config.Config, bool) {
+	fs := flag.NewFlagSet(name, flag.ContinueOnError)
 	fs.SetOutput(stderr)
-	set := config.Register(fs, config.GroupDB, config.GroupAddr, config.GroupTimezone,
-		config.GroupPrayer, config.GroupSecure, config.GroupProxy, config.GroupLogLevel)
+	set := config.Register(fs, groups...)
 	if err := fs.Parse(args); err != nil {
-		return 2 // the flag package already wrote the error and usage to stderr
+		return nil, false // the flag package already wrote the error and usage to stderr
 	}
 	if fs.NArg() > 0 {
-		_, _ = fmt.Fprintf(stderr, "server: unexpected argument %q\n", fs.Arg(0))
-		return 2
+		_, _ = fmt.Fprintf(stderr, "%s: unexpected argument %q\n", name, fs.Arg(0))
+		return nil, false
 	}
 	cfg, err := set.Parse(nil, &config.Options{LogWriter: stderr})
 	if err != nil {
 		_, _ = fmt.Fprintln(stderr, err)
-		return 2
+		return nil, false
 	}
-	log := cfg.Logger
+	return cfg, true
+}
 
+// withStore opens the database and runs fn under a context that SIGINT or
+// SIGTERM cancels. It returns the exit code: 1 when the database does not
+// open or fn fails, else 0.
+func withStore(cfg *config.Config, fn func(ctx context.Context, st *store.Store) error) int {
+	log := cfg.Logger
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer stop()
 
@@ -56,24 +77,28 @@ func runServer(args []string, _ io.Reader, _ io.Writer, stderr io.Writer) int {
 		return 1
 	}
 	defer func() { _ = st.Close() }()
+	if err := fn(ctx, st); err != nil {
+		log.Error("exit", "err", err)
+		return 1
+	}
+	return 0
+}
 
+// runHTTP serves the api and its change hub until ctx is done.
+func runHTTP(ctx context.Context, cfg *config.Config, st *store.Store) error {
 	srv := api.New(api.Deps{
 		Store:                st,
-		Logger:               log,
+		Logger:               cfg.Logger,
 		Now:                  time.Now,
 		Location:             cfg.Location,
 		EnablePrayerFeatures: cfg.EnablePrayerFeatures,
 		SecureCookies:        cfg.SecureCookies,
 		TrustProxyHeaders:    cfg.TrustProxyHeaders,
 	})
-	// The hub polls revisions until the signal context ends; streams
-	// themselves end earlier, through the base context in serve.
+	// The hub polls revisions until ctx ends; streams themselves end
+	// earlier, through the base context in serve.
 	go srv.Hub().Run(ctx)
-	if err := serve(ctx, cfg, srv.Handler(), log); err != nil {
-		log.Error("server", "err", err)
-		return 1
-	}
-	return 0
+	return serve(ctx, cfg, srv.Handler(), cfg.Logger)
 }
 
 // serve listens on cfg.Addr and serves h until ctx is done, then cancels the
