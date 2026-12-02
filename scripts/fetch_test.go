@@ -3,7 +3,6 @@ package scripts
 import (
 	"bytes"
 	"context"
-	"database/sql"
 	"encoding/json"
 	"net/http/httptest"
 	"os"
@@ -42,9 +41,8 @@ var testPasswordHash = func() string {
 
 // seededServer is the real API handler over a store seeded on an open database.
 type seededServer struct {
-	url    string
-	dbPath string
-	st     *store.Store
+	url string
+	st  *store.Store
 }
 
 // newSeededServer starts httptest.NewServer around api.New(...).Handler() with
@@ -62,7 +60,7 @@ func newSeededServer(t *testing.T, seed func(*testing.T, *store.Store)) *seededS
 	}
 	srv := httptest.NewServer(api.New(api.Deps{Store: st}).Handler())
 	t.Cleanup(srv.Close)
-	return &seededServer{url: srv.URL, dbPath: dbPath, st: st}
+	return &seededServer{url: srv.URL, st: st}
 }
 
 // addUser seeds the test account.
@@ -131,17 +129,12 @@ func scriptEnv(url string) []string {
 	return out
 }
 
-// loginCount reads the store's logins table straight from the database, to
-// prove the scripts' exit trap signed out.
-func loginCount(t *testing.T, dbPath string) int {
+// loginCount reads the store's login rows through the store, to prove the
+// scripts' exit trap signed out.
+func loginCount(t *testing.T, server *seededServer) int {
 	t.Helper()
-	db, err := sql.Open("sqlite", "file:"+dbPath)
+	n, err := server.st.LoginCount(context.Background())
 	if err != nil {
-		t.Fatal(err)
-	}
-	defer func() { _ = db.Close() }()
-	var n int
-	if err := db.QueryRow("SELECT count(*) FROM logins").Scan(&n); err != nil {
 		t.Fatal(err)
 	}
 	return n
@@ -185,7 +178,7 @@ func raw(t *testing.T, m map[string]json.RawMessage, key string) string {
 // wantLoginsEmpty fails when any login row survives a script run.
 func wantLoginsEmpty(t *testing.T, server *seededServer) {
 	t.Helper()
-	if n := loginCount(t, server.dbPath); n != 0 {
+	if n := loginCount(t, server); n != 0 {
 		t.Fatalf("logins = %d after the run, want 0 (the exit trap must sign out)", n)
 	}
 }

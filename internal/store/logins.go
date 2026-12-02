@@ -51,3 +51,12 @@ func (s *Store) PurgeLogins(ctx context.Context, now int64) (int, error) {
 	}
 	return int(n), nil
 }
+
+// LoginCount reports how many login rows exist.
+func (s *Store) LoginCount(ctx context.Context) (int, error) {
+	var n int
+	if err := s.q.QueryRowContext(ctx, "SELECT count(*) FROM logins").Scan(&n); err != nil {
+		return 0, fmt.Errorf("store: count logins: %w", err)
+	}
+	return n, nil
+}
