@@ -440,7 +440,7 @@ Rules that hold for every todo:
   Commit: Y | feat(api): add the http server skeleton and middleware / feat(api): sign in and out with a session cookie / feat(cli): add the server command with clean shutdown
   Recommended task executor category: unspecified-high - a new HTTP layer with security-relevant middleware.
 
-- [ ] 13. State, projects, timezone, city and sessions endpoints
+- [x] 13. State, projects, timezone, city and sessions endpoints
   What to do: add `store.State(ctx, userID, now, defaultLoc, opts)` which, in one write transaction, applies the rollover of contract F (through `internal/timer`) and builds the State of contract G; this rollover helper is shared by every later write. Handlers: `GET /api/state`; `POST /api/projects`, `PUT /api/projects/{id}`, `DELETE /api/projects/{id}` (contract F DeleteProject); `PUT /api/timezone`; `PUT /api/city` registered only when prayer features are on; `GET /api/sessions?from=&to=` (finished sessions in range plus the running one through `SessionOf` with `"live":true`). `POST /api/login` now answers the full State. Validation per contract G. The server takes its clock as `func() time.Time` so tests drive time.
   Must NOT do: return another user's rows (every query is scoped by the user id from the cookie, never from the request); let a project id from the client be anything but a path lookup; compute days with the server's zone when the user has one.
   Closes: GAP-1, GAP-4, GAP-7
