@@ -71,6 +71,7 @@ You need [mise](https://mise.jdx.dev), which installs the pinned Go, Node, pnpm 
 ```sh
 git clone https://github.com/ikirifqi/humifocus.git
 cd humifocus
+mise trust
 mise install
 mise exec -- make build
 ```
