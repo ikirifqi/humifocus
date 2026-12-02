@@ -17,7 +17,7 @@ func (s *Store) Timer(ctx context.Context, userID string) (*timer.Timer, error) 
 		"SELECT project_id, started_at, resumed_at, acc, paused, notes FROM timers WHERE user_id = ?",
 		userID).Scan(&t.ProjectID, &t.StartedAt, &t.ResumedAt, &t.Acc, &t.Paused, &notes)
 	if errors.Is(err, sql.ErrNoRows) {
-		return nil, nil //nolint:nilnil // no running timer is a normal answer, not an error
+		return nil, nil // no running timer is a normal answer, not an error
 	}
 	if err != nil {
 		return nil, fmt.Errorf("store: read timer: %w", err)
