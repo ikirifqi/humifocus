@@ -579,7 +579,7 @@ Rules that hold for every todo:
   Commit: Y | docs: add the project readme / docs: add the agents guide / docs: add the agents guide for the web state module / docs: retake the screenshots
   Recommended task executor category: writing - user and contributor documentation.
 
-- [ ] 24. Restore the branch ruleset
+- [x] 24. Restore the branch ruleset
   What to do: confirm `git ls-remote origin refs/heads/main` equals the last pushed commit and the latest CI run on main is green. Build the request body from the saved file: `jq '{name, target, enforcement, conditions, rules, bypass_actors}' "$(git rev-parse --git-common-dir)/humifocus-ruleset-25481317.json" > body.json`; `gh api -X POST $R/rulesets --input body.json`. If GitHub rejects the body only because of the `required_status_checks` rule with an empty list, post again without that rule and say so in the final report. Delete `body.json`; keep the saved file.
   Must NOT do: change any rule, condition or bypass actor; add required checks; touch other repository settings; push after the ruleset is back except through whatever the ruleset allows.
   Closes: GAP-11
