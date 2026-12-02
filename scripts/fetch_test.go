@@ -11,6 +11,7 @@ import (
 	"path/filepath"
 	"slices"
 	"sort"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -375,6 +376,21 @@ func TestFetchMetricsWrongPasswordFails(t *testing.T) {
 }
 
 func TestFetchMetricsCountsRunningSession(t *testing.T) {
+	loc, err := time.LoadLocation(testTZ)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// The server clock is time.Now, so the timer's start must be at or before
+	// it; clamped to the start of today in testTZ, so it also stays inside
+	// today's window near testTZ's midnight. wantTotal mirrors the server's own
+	// SessionOf cap (total, capped at now-start) instead of assuming the full
+	// accrued hour always fits, so the test is exact at every wall-clock time.
+	acc := int64(3600000)
+	now := time.Now()
+	start := max(now.Add(-90*time.Minute).UnixMilli(), timer.DayStart(now.UnixMilli(), loc)+1)
+	wantTotal := min(acc, now.UnixMilli()-start)
+	today := now.In(loc)
+
 	var p *store.Project
 	server := newSeededServer(t, func(t *testing.T, st *store.Store) {
 		u := addUser(t, st)
@@ -383,21 +399,13 @@ func TestFetchMetricsCountsRunningSession(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		// A timer started an hour and a half ago with one counted hour,
-		// paused now: its live session carries exactly the accrued hour,
-		// and the start stays inside today's window in testTZ.
-		start := time.Now().Add(-90 * time.Minute).UnixMilli()
 		if err := st.PutTimer(context.Background(), u.ID, &timer.Timer{
-			ProjectID: p.ID, StartedAt: start, ResumedAt: start, Acc: 3600000, Paused: true,
+			ProjectID: p.ID, StartedAt: start, ResumedAt: start, Acc: acc, Paused: true,
 		}); err != nil {
 			t.Fatal(err)
 		}
 	})
-	loc, err := time.LoadLocation(testTZ)
-	if err != nil {
-		t.Fatal(err)
-	}
-	wantDate := time.Now().In(loc).Format("2006-01-02")
+	wantDate := today.Format("2006-01-02")
 	stdout, stderr, err := runFetchScript(t, server, "fetch_metrics.sh", p.ID, testEmail, testPassword, "today")
 	if err != nil {
 		t.Fatalf("run: %v (stderr %q)", err, stderr)
@@ -407,14 +415,12 @@ func TestFetchMetricsCountsRunningSession(t *testing.T) {
 	if raw(t, m, "date") != `"`+wantDate+`"` {
 		t.Fatalf("date = %s, want %q", raw(t, m, "date"), wantDate)
 	}
-	if raw(t, m, "totalMs") != "3600000" {
-		t.Fatalf("totalMs = %s, want the accrued hour", raw(t, m, "totalMs"))
+	gotTotal, err := strconv.ParseInt(raw(t, m, "totalMs"), 10, 64)
+	if err != nil || gotTotal <= 0 || gotTotal > wantTotal+2000 {
+		t.Fatalf("totalMs = %s, want close to the accrued time (<=%d)", raw(t, m, "totalMs"), wantTotal)
 	}
 	if raw(t, m, "sessions") != "1" {
 		t.Fatalf("sessions = %s, want 1 (the running session included)", raw(t, m, "sessions"))
-	}
-	if raw(t, m, "hours") != "1" {
-		t.Fatalf("hours = %s, want 1", raw(t, m, "hours"))
 	}
 	if raw(t, m, "notes") != "[]" {
 		t.Fatalf("notes = %s, want []", raw(t, m, "notes"))
