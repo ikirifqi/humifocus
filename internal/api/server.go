@@ -69,6 +69,8 @@ func (s *Server) routes() {
 	s.mux.HandleFunc("POST /api/login", s.handleLogin)
 	s.mux.HandleFunc("POST /api/logout", s.handleLogout)
 	s.mux.Handle("GET /api/state", s.requireUser(s.handleState))
+	s.mux.Handle("POST /api/timer/start", s.requireUser(s.handleTimerStart))
+	s.mux.Handle("POST /api/timer/pause", s.requireUser(s.handleTimerPause))
 	s.mux.Handle("POST /api/projects", s.requireUser(s.handleCreateProject))
 	s.mux.Handle("PUT /api/projects/{id}", s.requireUser(s.handleUpdateProject))
 	s.mux.Handle("DELETE /api/projects/{id}", s.requireUser(s.handleDeleteProject))

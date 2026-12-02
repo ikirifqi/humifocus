@@ -31,6 +31,10 @@ func (s *Server) stateOptions() store.StateOptions {
 // store.ErrNotFound answers 404 not_found and errInvalid 422 invalid_request.
 func (s *Server) writeState(w http.ResponseWriter, r *http.Request, u *store.User, status int, fn store.WriteFunc) {
 	st, err := s.deps.Store.Write(r.Context(), u.ID, s.now().UnixMilli(), s.defaultLoc(), s.stateOptions(), fn)
+	s.respondState(w, r, status, st, err)
+}
+
+func (s *Server) respondState(w http.ResponseWriter, r *http.Request, status int, st *store.State, err error) {
 	switch {
 	case errors.Is(err, store.ErrNotFound):
 		writeError(w, http.StatusNotFound, "not_found")

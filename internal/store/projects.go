@@ -26,6 +26,13 @@ func (s *Store) CreateProject(ctx context.Context, userID, name, color string, n
 	return p, nil
 }
 
+// ProjectExists checks whether projectID belongs to userID.
+func (s *Store) ProjectExists(ctx context.Context, userID, projectID string) (bool, error) {
+	var exists bool
+	err := s.q.QueryRowContext(ctx, "SELECT EXISTS(SELECT 1 FROM projects WHERE id = ? AND user_id = ?)", projectID, userID).Scan(&exists)
+	return exists, err
+}
+
 // UpdateProject renames and recolors a user's project; another user's or a
 // missing project answers ErrNotFound.
 func (s *Store) UpdateProject(ctx context.Context, userID, projectID, name, color string) error {
