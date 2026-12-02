@@ -1,12 +1,10 @@
 <script lang="ts">
 	import { resolve } from '$app/paths';
-	import { PALETTE, app, totalsByProject } from '#lib/app.svelte.js';
+	import { PALETTE, app } from '#lib/app.svelte.js';
 	import { formatDuration } from '#lib/format.js';
 
 	let editing = $state<{ id: string | null; name: string; color: string } | null>(null);
 	let deleting = $state<string | null>(null);
-
-	const logged = $derived(totalsByProject(app.sessions));
 
 	function openNew() {
 		editing = { id: null, name: '', color: PALETTE[app.projects.length % PALETTE.length] };
@@ -15,7 +13,7 @@
 
 	function save(ev: SubmitEvent) {
 		ev.preventDefault();
-		if (!editing) return;
+		if (!editing || !app.online) return;
 		const name = editing.name.trim();
 		if (!name) return;
 		app.saveProject({ ...editing, name });
@@ -95,19 +93,20 @@
 			</div>
 			<div class="form-actions">
 				<button type="button" class="btn btn-ghost" onclick={() => (editing = null)}>Cancel</button>
-				<button type="submit" class="btn btn-primary">Save</button>
+				<button type="submit" class="btn btn-primary" disabled={!app.online}>Save</button>
 			</div>
 		</form>
 	{/if}
 
 	<div class="list">
 		{#each app.projects as p (p.id)}
+			{@const logged = p.loggedMs + (app.timer?.projectId === p.id ? app.elapsed : 0)}
 			<div class="row">
 				<span class="swatch-dot" style:background={p.color}></span>
 				<div class="info">
 					<span class="row-name">{p.name}</span>
 					<span class="logged">
-						{logged[p.id] ? formatDuration(logged[p.id]) + ' logged' : 'Nothing logged yet'}
+						{logged ? formatDuration(logged) + ' logged' : 'Nothing logged yet'}
 					</span>
 				</div>
 				{#if deleting === p.id}
@@ -147,6 +146,7 @@
 						</button>
 						<button
 							class="row-btn delete"
+							disabled={!app.online}
 							onclick={() => {
 								deleting = p.id;
 								editing = null;
