@@ -557,7 +557,7 @@ Rules that hold for every todo:
   Commit: Y | test: add a smoke test for a built binary / ci: lint, test and build in parallel jobs
   Recommended task executor category: unspecified-low - one workflow and one short script with fixed contents.
 
-- [ ] 22. Manual release workflow
+- [x] 22. Manual release workflow
   What to do: `scripts/check_version.sh VERSION`: POSIX `sh`; strips a leading `v`; fails unless the version matches `^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$`; reads existing tags from `git tag --list 'v*'`; fails if `v<version>` exists or if the version does not sort above every existing tag (compare the three numbers; a prerelease sorts below its own release); prints `tag=v<version>` and `prerelease=true|false`. `scripts/check_version_test.go` covers it in temp repositories. `.github/workflows/release.yml`: `workflow_dispatch` with a required `version` input; top-level `permissions: contents: read`; concurrency group `release`, never cancelled; jobs: `version` (fails unless `github.ref` is `refs/heads/main`; checkout with `fetch-depth: 0`; runs the script; outputs `tag` and `prerelease`), `checks` (`uses: ./.github/workflows/ci.yml`), `release` (needs both; `permissions: contents: write`; `GH_TOKEN: ${{ github.token }}` in `env`; checkout, mise, `make dist VERSION=<version without v>`, `scripts/smoke.sh dist/humifocus_linux_amd64`, then `gh release create "$TAG" dist/humifocus_* dist/checksums.txt --target "$GITHUB_SHA" --title "$TAG" --notes "HumiFocus $TAG. Install and upgrade notes are in the README."` plus `--prerelease` when set).
   Must NOT do: run this workflow for real; deploy anywhere; use GoReleaser; pass the version input into a shell line directly (use `env:`); create the tag before the builds pass.
   Closes: GAP-12
