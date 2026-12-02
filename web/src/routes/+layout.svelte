@@ -24,11 +24,12 @@
 
 	// An installed app is rarely loaded afresh, so look for a new release each time it comes to
 	// the front. A new worker takes over at once, and the page reloads to run the release it
-	// serves. The first worker of a device replaces none, so that install does not reload.
+	// serves. The first worker of a device replaces none, so that install does not reload, but
+	// every worker after it does, even in the tab that saw the install.
 	$effect(() => {
 		if (!('serviceWorker' in navigator)) return;
 		const { serviceWorker } = navigator;
-		const controlled = serviceWorker.controller !== null;
+		let hadController = serviceWorker.controller !== null;
 		let reloading = false;
 
 		const update = async () => {
@@ -41,7 +42,9 @@
 			}
 		};
 		const reload = () => {
-			if (!controlled || reloading) return;
+			const replaced = hadController;
+			hadController = true;
+			if (!replaced || reloading) return;
 			reloading = true;
 			location.reload();
 		};
