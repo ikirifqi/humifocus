@@ -495,7 +495,7 @@ Rules that hold for every todo:
   Commit: Y | feat(importer): load an exported history into sqlite / feat(cli): add the import command / feat(scripts): export a firestore account to json
   Recommended task executor category: unspecified-high - a format bridge with a shell script, a Go reader and a fake upstream.
 
-- [ ] 18. Port the n8n scripts to the new API
+- [x] 18. Port the n8n scripts to the new API
   What to do: `scripts/humifocus.sh` (sourced helper replacing `firebase.sh`): `fail`, `sign_in EMAIL PASSWORD` (requires `HUMIFOCUS_URL`; logs in with a cookie jar from `mktemp`; installs a `trap` that calls `POST /api/logout` and deletes the jar on exit), `api_get PATH` (fails with the server's error code on a non-2xx answer), `list_projects` (from `/api/state`, printing `[{id,name,color}]`). `scripts/fetch_projects.sh EMAIL PASSWORD` and `scripts/fetch_metrics.sh PROJECT_ID EMAIL PASSWORD DAY`: keep the old argument order, the BSD and GNU `date` handling, the `today|yesterday|YYYY-MM-DD` rules in the caller's `TZ`, the "deleted project keeps its history" rule and the exact output shape; sessions come from `/api/sessions?from=<ms>&to=<ms>`. `scripts/fetch_test.go` runs both against a real server from `httptest` with a seeded store.
   Must NOT do: change argument order or output keys; print anything on stdout when failing; leave a login row or a temp file behind; use bashisms.
   Closes: GAP-10
