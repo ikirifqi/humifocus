@@ -540,7 +540,7 @@ Rules that hold for every todo:
   Commit: Y | feat(web): cache the app with a service worker / feat(web): pick up a new release when the app comes to the front
   Recommended task executor category: unspecified-high - a small file with tricky lifecycle behavior that needs real-browser checks.
 
-- [ ] 21. CI with parallel jobs
+- [x] 21. CI with parallel jobs
   What to do: `scripts/smoke.sh BINARY`: POSIX `sh`; creates a temp dir, adds a user through `--password-stdin`, starts `BINARY all` on `127.0.0.1:${SMOKE_PORT:-18080}`, waits for the port by polling `curl` (bounded to 10 s), then checks: `version` prints, `/` is 200 HTML, `/manifest.webmanifest` has `application/manifest+json`, `/service-worker.js` is 200, login returns 200, `/api/state` returns 200 with the cookie and 401 without; stops the server and cleans up; exits non-zero on the first failed check. `.github/workflows/ci.yml`: triggers `push` to `main`, `pull_request`, `workflow_call`; top-level `permissions: contents: read`; concurrency group `ci-${{ github.workflow }}-${{ github.ref }}` with `cancel-in-progress: ${{ github.event_name != 'workflow_dispatch' }}` (as the old file had, so a release is never cancelled); jobs, each `ubuntu-latest`, each starting with `actions/checkout@v7` and `jdx/mise-action@v5`:
   - `go-lint`: `make lint-go`
   - `go-test`: `make test`
