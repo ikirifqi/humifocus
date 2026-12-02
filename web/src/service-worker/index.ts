@@ -5,8 +5,11 @@ import { immutable, assets } from '$app/manifest';
 // The worker only makes the app itself open without a network. What the app shows offline
 // is the state it keeps in `localStorage`; nothing under `/api/` passes through here.
 
+/** Every cache this worker has ever made starts with this; other caches of the origin do not. */
+const CACHE_PREFIX = 'humifocus-';
+
 /** One cache per build, so a new release never reads the files of an old one. */
-const CACHE = `humifocus-${version}`;
+const CACHE = `${CACHE_PREFIX}${version}`;
 
 /** Manifest paths are relative to the base path, which is where this worker is served from. */
 const pathname = (path: string) => new URL(path, self.location.href).pathname;
@@ -31,7 +34,7 @@ self.addEventListener('install', (event) => {
 self.addEventListener('activate', (event) => {
 	async function takeOver() {
 		for (const key of await caches.keys()) {
-			if (key !== CACHE) await caches.delete(key);
+			if (key.startsWith(CACHE_PREFIX) && key !== CACHE) await caches.delete(key);
 		}
 		await self.clients.claim();
 	}
