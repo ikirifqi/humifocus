@@ -44,3 +44,29 @@ func (s *Server) writeState(w http.ResponseWriter, r *http.Request, u *store.Use
 func (s *Server) handleState(w http.ResponseWriter, r *http.Request, u *store.User) {
 	s.writeState(w, r, u, http.StatusOK, nil)
 }
+
+type timezoneRequest struct {
+	Timezone string `json:"timezone"`
+}
+
+// handleTimezone stores the user's IANA zone; an unknown name is 422.
+func (s *Server) handleTimezone(w http.ResponseWriter, r *http.Request, u *store.User) {
+	var req timezoneRequest
+	if !decode(w, r, &req) {
+		return
+	}
+	// LoadLocation("") is UTC and "Local" is the host zone; neither is a
+	// name a user can pick.
+	if req.Timezone == "" || req.Timezone == "Local" {
+		writeError(w, http.StatusUnprocessableEntity, "invalid_request")
+		return
+	}
+	if _, err := time.LoadLocation(req.Timezone); err != nil {
+		writeError(w, http.StatusUnprocessableEntity, "invalid_request")
+		return
+	}
+	s.writeState(w, r, u, http.StatusOK, func(tx *store.Store, _ *time.Location) (bool, error) {
+		err := tx.SetTimezone(r.Context(), u.ID, req.Timezone)
+		return err == nil, err
+	})
+}
