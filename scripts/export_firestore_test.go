@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -52,6 +53,12 @@ const wantExport = `{"version":1,"city":"Jakarta",
 // fakeFirebase answers the three requests the script makes, checking the
 // key, the token and the query body.
 func fakeFirebase(t *testing.T) *httptest.Server {
+	return fakeFirebaseWithSessions(t, sessionsAnswer)
+}
+
+// fakeFirebaseWithSessions is fakeFirebase serving the given body for the
+// sessions query, so a test can push a huge account through the script.
+func fakeFirebaseWithSessions(t *testing.T, sessions string) *httptest.Server {
 	t.Helper()
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		body, _ := io.ReadAll(r.Body)
@@ -84,7 +91,7 @@ func fakeFirebase(t *testing.T) *httptest.Server {
 			case len(sq.From) == 1 && sq.From[0].CollectionID == "projects" && len(sq.OrderBy) == 1 && sq.OrderBy[0].Field.FieldPath == "createdAt":
 				_, _ = io.WriteString(w, projectsAnswer)
 			case len(sq.From) == 1 && sq.From[0].CollectionID == "sessions" && len(sq.OrderBy) == 1 && sq.OrderBy[0].Field.FieldPath == "start":
-				_, _ = io.WriteString(w, sessionsAnswer)
+				_, _ = io.WriteString(w, sessions)
 			default:
 				t.Errorf("unexpected query %s", body)
 				w.WriteHeader(http.StatusBadRequest)
@@ -188,5 +195,76 @@ func TestExportFailures(t *testing.T) {
 				t.Fatalf("script = %d, stdout %q, stderr %q", code, stdout, stderr)
 			}
 		})
+	}
+}
+
+// hugeSessionsAnswer is a Firestore runQuery answer with n sessions, each with
+// one note. For a real-sized account it is far bigger than the shell's
+// argument-size limit, so passing it to jq as a command-line argument fails;
+// the script must hand it to jq some other way.
+func hugeSessionsAnswer(t *testing.T, n int) string {
+	t.Helper()
+	var b strings.Builder
+	b.WriteString("[")
+	for i := 0; i < n; i++ {
+		if i > 0 {
+			b.WriteString(",")
+		}
+		start := 1760000000000 + int64(i)*100000
+		fmt.Fprintf(&b, `{"document":{"name":"%s/sessions/%d","fields":{"start":{"integerValue":"%d"},`+
+			`"end":{"integerValue":"%d"},"totalMs":{"integerValue":"60000"},`+
+			`"projectId":{"stringValue":"pA"},`+
+			`"notes":{"arrayValue":{"values":[{"mapValue":{"fields":{"at":{"integerValue":"%d"},`+
+			`"text":{"stringValue":"note %d"}}}}]}}}}}`,
+			docPrefix, start, start, start+60000, start, i)
+	}
+	b.WriteString("]")
+	return b.String()
+}
+
+func TestExportHandlesAHugeAccount(t *testing.T) {
+	const n = 4000
+	srv := fakeFirebaseWithSessions(t, hugeSessionsAnswer(t, n))
+	code, stdout, stderr := runScript(t, fakeEnv(srv), "qa@example.com", "secret")
+	if code != 0 || stderr != "" {
+		t.Fatalf("script = %d, stderr %q", code, stderr)
+	}
+	var out struct {
+		Version  int    `json:"version"`
+		City     string `json:"city"`
+		Projects []struct {
+			ID string `json:"id"`
+		} `json:"projects"`
+		Sessions []struct {
+			Start     int64  `json:"start"`
+			End       int64  `json:"end"`
+			TotalMs   int64  `json:"totalMs"`
+			ProjectID string `json:"projectId"`
+			Notes     []struct {
+				At   int64  `json:"at"`
+				Text string `json:"text"`
+			} `json:"notes"`
+		} `json:"sessions"`
+	}
+	if err := json.Unmarshal([]byte(stdout), &out); err != nil {
+		t.Fatalf("stdout is not json: %v\n%s", err, stdout)
+	}
+	if out.Version != 1 || out.City != "Jakarta" {
+		t.Fatalf("version = %d, city = %q, want 1 and Jakarta", out.Version, out.City)
+	}
+	if len(out.Projects) != 2 || out.Projects[0].ID != "pA" || out.Projects[1].ID != "pB" {
+		t.Fatalf("projects = %+v, want pA and pB", out.Projects)
+	}
+	if len(out.Sessions) != n {
+		t.Fatalf("sessions = %d, want all %d", len(out.Sessions), n)
+	}
+	for _, i := range []int{0, n / 2, n - 1} {
+		s := out.Sessions[i]
+		wantStart := int64(1760000000000 + i*100000)
+		if s.Start != wantStart || s.End != wantStart+60000 || s.TotalMs != 60000 ||
+			s.ProjectID != "pA" || len(s.Notes) != 1 ||
+			s.Notes[0].At != wantStart || s.Notes[0].Text != fmt.Sprintf("note %d", i) {
+			t.Fatalf("session %d = %+v", i, s)
+		}
 	}
 }

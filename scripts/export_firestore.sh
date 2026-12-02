@@ -25,6 +25,7 @@ check() {
 [ $# -eq 2 ] || fail 'usage: export_firestore.sh EMAIL PASSWORD'
 command -v curl >/dev/null 2>&1 || fail 'curl is required'
 command -v jq >/dev/null 2>&1 || fail 'jq is required'
+command -v mktemp >/dev/null 2>&1 || fail 'mktemp is required'
 [ -n "${FIREBASE_API_KEY:-}" ] || fail 'FIREBASE_API_KEY must be set'
 [ -n "${FIREBASE_PROJECT_ID:-}" ] || fail 'FIREBASE_PROJECT_ID must be set'
 auth_url=${FIREBASE_AUTH_URL:-https://identitytoolkit.googleapis.com}
@@ -63,19 +64,30 @@ check "$projects" 'reading projects failed'
 sessions=$(run_query sessions start)
 check "$sessions" 'reading sessions failed'
 
-out=$(jq -n --argjson user "$user" --argjson projects "$projects" --argjson sessions "$sessions" '
+# jq reads the answers from files, not from the command line: an account with a
+# long history makes them bigger than the shell's argument-size limit, so
+# passing them as --argjson would die with E2BIG.
+tmp=$(mktemp -d "${TMPDIR:-/tmp}/export-firestore.XXXXXX") ||
+	fail 'cannot make a temporary directory'
+trap 'rm -rf "$tmp"' EXIT HUP INT TERM
+printf '%s' "$user" >"$tmp/user.json"
+printf '%s' "$projects" >"$tmp/projects.json"
+printf '%s' "$sessions" >"$tmp/sessions.json"
+
+out=$(jq -n --slurpfile user "$tmp/user.json" --slurpfile projects "$tmp/projects.json" \
+	--slurpfile sessions "$tmp/sessions.json" '
 	def int: .integerValue | tonumber;
-	($user.fields.timer.mapValue.fields.startedAt.integerValue? // null) as $running
+	($user[0].fields.timer.mapValue.fields.startedAt.integerValue? // null) as $running
 	| {
 		version: 1,
-		city: ($user.fields.city.stringValue? // null),
-		projects: [$projects[].document // empty | {
+		city: ($user[0].fields.city.stringValue? // null),
+		projects: [$projects[0][].document // empty | {
 			id: (.name | split("/") | last),
 			name: .fields.name.stringValue,
 			color: .fields.color.stringValue,
 			createdAt: (.fields.createdAt | int)
 		}],
-		sessions: [$sessions[].document.fields // empty
+		sessions: [$sessions[0][].document.fields // empty
 			| select(.start.integerValue != $running)
 			| {
 				start: (.start | int),
