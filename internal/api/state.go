@@ -3,7 +3,9 @@ package api
 import (
 	"errors"
 	"net/http"
+	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/ikirifqi/humifocus/internal/store"
 )
@@ -67,6 +69,28 @@ func (s *Server) handleTimezone(w http.ResponseWriter, r *http.Request, u *store
 	}
 	s.writeState(w, r, u, http.StatusOK, func(tx *store.Store, _ *time.Location) (bool, error) {
 		err := tx.SetTimezone(r.Context(), u.ID, req.Timezone)
+		return err == nil, err
+	})
+}
+
+type cityRequest struct {
+	City string `json:"city"`
+}
+
+// handleCity stores the prayer city, 1 to 100 characters after trimming.
+// It is only routed with --enable-prayer-features.
+func (s *Server) handleCity(w http.ResponseWriter, r *http.Request, u *store.User) {
+	var req cityRequest
+	if !decode(w, r, &req) {
+		return
+	}
+	city := strings.TrimSpace(req.City)
+	if n := utf8.RuneCountInString(city); n < 1 || n > 100 {
+		writeError(w, http.StatusUnprocessableEntity, "invalid_request")
+		return
+	}
+	s.writeState(w, r, u, http.StatusOK, func(tx *store.Store, _ *time.Location) (bool, error) {
+		err := tx.SetCity(r.Context(), u.ID, &city)
 		return err == nil, err
 	})
 }

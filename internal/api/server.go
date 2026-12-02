@@ -74,6 +74,10 @@ func (s *Server) routes() {
 	s.mux.Handle("DELETE /api/projects/{id}", s.requireUser(s.handleDeleteProject))
 	s.mux.Handle("PUT /api/timezone", s.requireUser(s.handleTimezone))
 	s.mux.Handle("GET /api/sessions", s.requireUser(s.handleSessions))
+	if s.deps.EnablePrayerFeatures {
+		// Without the flag the pattern is absent and /api/ answers 404.
+		s.mux.Handle("PUT /api/city", s.requireUser(s.handleCity))
+	}
 	s.mux.HandleFunc("/api/", func(w http.ResponseWriter, _ *http.Request) {
 		writeError(w, http.StatusNotFound, "not_found")
 	})

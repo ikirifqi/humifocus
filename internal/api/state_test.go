@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"strconv"
+	"strings"
 	"testing"
 	"time"
 
@@ -116,5 +117,63 @@ func TestStateRollsOverAtUserMidnight(t *testing.T) {
 	got := getState(t, s, cookie)
 	if got.Revision != before[u.ID]+1 || got.Timer != nil || len(got.Sessions) != 1 || got.Sessions[0].End != midnight.UnixMilli() || got.Sessions[0].ID != strconv.FormatInt(start.UnixMilli(), 10) {
 		t.Fatalf("state = %+v sessions %+v", got, got.Sessions)
+	}
+}
+
+func TestCityNeedsPrayerFeatures(t *testing.T) {
+	s, st, _ := newTestServer(t, nil)
+	_, cookie := signedIn(t, s, st)
+	wantJSONError(t, do(t, s.Handler(), http.MethodPut, "/api/city", "application/json", `{"city":"Jakarta"}`, cookie), http.StatusNotFound, "not_found")
+	wantJSONError(t, do(t, s.Handler(), http.MethodPut, "/api/city", "application/json", `{"city":"Jakarta"}`), http.StatusNotFound, "not_found")
+}
+
+func TestCity(t *testing.T) {
+	s, st, _ := newTestServer(t, func(d *Deps) { d.EnablePrayerFeatures = true })
+	_, cookie := signedIn(t, s, st)
+	if got := getState(t, s, cookie); !got.Features.Prayer || got.City != nil {
+		t.Fatalf("state = %+v", got)
+	}
+	for _, city := range []string{"  ", strings.Repeat("a", 101)} {
+		wantJSONError(t, do(t, s.Handler(), http.MethodPut, "/api/city", "application/json", `{"city":"`+city+`"}`, cookie), http.StatusUnprocessableEntity, "invalid_request")
+	}
+	got := decodeState(t, do(t, s.Handler(), http.MethodPut, "/api/city", "application/json", `{"city":" Jakarta "}`, cookie), http.StatusOK)
+	if got.City == nil || *got.City != "Jakarta" {
+		t.Fatalf("city = %v", got.City)
+	}
+	if again := getState(t, s, cookie); again.City == nil || *again.City != "Jakarta" {
+		t.Fatalf("stored city = %v", again.City)
+	}
+}
+
+// Every write raises the revision by exactly one; reads leave it alone.
+func TestRevisionRisesOncePerWrite(t *testing.T) {
+	s, st, c := newTestServer(t, func(d *Deps) { d.EnablePrayerFeatures = true })
+	u, cookie := signedIn(t, s, st)
+	rev := getState(t, s, cookie).Revision
+	writes := []struct{ method, target, body string }{
+		{http.MethodPost, "/api/projects", `{"name":"a","color":"#000000"}`},
+		{http.MethodPut, "/api/timezone", `{"timezone":"Asia/Jakarta"}`},
+		{http.MethodPut, "/api/city", `{"city":"Bandung"}`},
+	}
+	for _, wr := range writes {
+		c.t = c.t.Add(time.Second)
+		rec := do(t, s.Handler(), wr.method, wr.target, "application/json", wr.body, cookie)
+		got := decodeState(t, rec, rec.Code)
+		if got.Revision != rev+1 || got.Now != c.t.UnixMilli() {
+			t.Fatalf("%s %s: revision %d after %d, now %d", wr.method, wr.target, got.Revision, rev, got.Now)
+		}
+		rev = got.Revision
+		if read := getState(t, s, cookie); read.Revision != rev {
+			t.Fatalf("read revision %d, want %d", read.Revision, rev)
+		}
+	}
+	// A session 92 days old leaves State but still counts in loggedMs.
+	p := getState(t, s, cookie).Projects[0]
+	old := c.t.AddDate(0, 0, -92).UnixMilli()
+	if err := st.UpsertSession(t.Context(), u.ID, &timer.Session{Start: old, End: old + 5000, TotalMs: 5000, ProjectID: p.ID}); err != nil {
+		t.Fatal(err)
+	}
+	if got := getState(t, s, cookie); len(got.Sessions) != 0 || got.Projects[0].LoggedMs != 5000 {
+		t.Fatalf("sessions %+v projects %+v", got.Sessions, got.Projects)
 	}
 }
