@@ -1,5 +1,4 @@
 VERSION ?= dev
-export PUBLIC_FIREBASE_CONFIG =
 
 .PHONY: frontend build build-go test lint-go lint-web lint-scripts lint check dev dev-web clean
 
