@@ -484,7 +484,7 @@ Rules that hold for every todo:
   Commit: Y | feat(worker): close timers left running past midnight / feat(worker): purge expired logins / feat(cli): add the worker and all commands
   Recommended task executor category: unspecified-high - background loop plus process wiring.
 
-- [ ] 17. Firestore export script and the `import` command
+- [x] 17. Firestore export script and the `import` command
   What to do: `scripts/export_firestore.sh EMAIL PASSWORD > export.json`: POSIX `sh` with `set -eu`, needs `curl` and `jq`, reads `FIREBASE_API_KEY` and `FIREBASE_PROJECT_ID`; base URLs default to Google's and can be overridden with `FIREBASE_AUTH_URL` and `FIREBASE_FIRESTORE_URL` (for tests); signs in, reads the user document, all projects ordered by `createdAt` and all sessions ordered by `start` through `runQuery`, and prints the file of contract K; errors go to stderr with stdout empty. `internal/importer` reads and validates that file and writes it in one transaction per contract K. `internal/cli/import.go` registers `import --email --file [--replace]`; it prints `imported N projects and M sessions` on success. `scripts/export_firestore_test.go` runs the script against an `httptest` server that returns canned Firestore answers.
   Must NOT do: import a running timer; change project ids; write anything when validation fails; require Firebase for anything but this script.
   Closes: GAP-9
