@@ -29,8 +29,13 @@ func (s *Server) stateOptions() store.StateOptions {
 // writeState runs fn for u through store.Write (rollover, fn, fresh State in
 // one transaction) and answers the State with status. A nil fn just reads.
 // store.ErrNotFound answers 404 not_found and errInvalid 422 invalid_request.
+// A successful write wakes the user's event streams; a stream sends a frame
+// only when the revision actually moved.
 func (s *Server) writeState(w http.ResponseWriter, r *http.Request, u *store.User, status int, fn store.WriteFunc) {
 	st, err := s.deps.Store.Write(r.Context(), u.ID, s.now().UnixMilli(), s.defaultLoc(), s.stateOptions(), fn)
+	if err == nil && fn != nil {
+		s.hub.Notify(u.ID)
+	}
 	s.respondState(w, r, status, st, err)
 }
 

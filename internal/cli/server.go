@@ -66,6 +66,9 @@ func runServer(args []string, _ io.Reader, _ io.Writer, stderr io.Writer) int {
 		SecureCookies:        cfg.SecureCookies,
 		TrustProxyHeaders:    cfg.TrustProxyHeaders,
 	})
+	// The hub polls revisions until the signal context ends; streams
+	// themselves end earlier, through the base context in serve.
+	go srv.Hub().Run(ctx)
 	if err := serve(ctx, cfg, srv.Handler(), log); err != nil {
 		log.Error("server", "err", err)
 		return 1

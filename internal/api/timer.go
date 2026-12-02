@@ -69,6 +69,10 @@ func (s *Server) writeTimerState(w http.ResponseWriter, r *http.Request, u *stor
 	st, stale, err := s.deps.Store.TimerOp(r.Context(), u.ID, now, s.defaultLoc(), s.stateOptions(), seen.value, func(tx *store.Store, current *timer.Timer, loc *time.Location) (*timer.Timer, *timer.Session, bool, error) {
 		return op(tx, current, now, loc)
 	})
+	if err == nil {
+		// A stale answer may still carry a rollover that moved the revision.
+		s.hub.Notify(u.ID)
+	}
 	if err == nil && stale {
 		writeJSON(w, http.StatusConflict, struct {
 			Error string       `json:"error"`

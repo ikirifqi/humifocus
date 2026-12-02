@@ -37,6 +37,7 @@ type Server struct {
 	now      func() time.Time
 	log      *slog.Logger
 	throttle *auth.Throttle
+	hub      *Hub
 	mux      *http.ServeMux
 	handler  http.Handler
 }
@@ -51,6 +52,7 @@ func New(deps Deps) *Server {
 		s.log = slog.New(slog.DiscardHandler)
 	}
 	s.throttle = auth.NewThrottle(s.now)
+	s.hub = newHub(deps.Store, s.log)
 	s.routes()
 	s.handler = s.wrap(s.mux)
 	return s
@@ -69,6 +71,7 @@ func (s *Server) routes() {
 	s.mux.HandleFunc("POST /api/login", s.handleLogin)
 	s.mux.HandleFunc("POST /api/logout", s.handleLogout)
 	s.mux.Handle("GET /api/state", s.requireUser(s.handleState))
+	s.mux.Handle("GET /api/events", s.requireUser(s.handleEvents))
 	s.mux.Handle("POST /api/timer/start", s.requireUser(s.handleTimerStart))
 	s.mux.Handle("POST /api/timer/pause", s.requireUser(s.handleTimerPause))
 	s.mux.Handle("POST /api/timer/notes/add", s.requireUser(s.handleNoteAdd))
