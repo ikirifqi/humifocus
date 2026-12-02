@@ -66,6 +66,8 @@ func (s *Server) routes() {
 	if err != nil {
 		panic("api: embedded frontend: " + err.Error()) // fs.Sub of a constant valid path cannot fail
 	}
+	s.mux.HandleFunc("POST /api/login", s.handleLogin)
+	s.mux.HandleFunc("POST /api/logout", s.handleLogout)
 	s.mux.HandleFunc("/api/", func(w http.ResponseWriter, _ *http.Request) {
 		writeError(w, http.StatusNotFound, "not_found")
 	})
