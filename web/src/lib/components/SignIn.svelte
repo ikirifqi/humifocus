@@ -1,18 +1,5 @@
 <script lang="ts">
-	import { FirebaseError } from 'firebase/app';
 	import { app } from '#lib/app.svelte.js';
-
-	// With email enumeration protection on, Firebase reports a wrong password and an unknown
-	// email alike as `auth/invalid-credential`; without it, they get codes of their own.
-	const ERRORS: Record<string, string> = {
-		'auth/invalid-credential': 'Incorrect email or password.',
-		'auth/wrong-password': 'Incorrect email or password.',
-		'auth/user-not-found': 'Incorrect email or password.',
-		'auth/invalid-email': 'Enter a valid email address.',
-		'auth/user-disabled': 'This account has been disabled.',
-		'auth/too-many-requests': 'Too many attempts. Try again in a few minutes.',
-		'auth/network-request-failed': 'Could not reach the server. Check your connection.'
-	};
 
 	let email = $state('');
 	let password = $state('');
@@ -32,11 +19,17 @@
 		}
 		busy = true;
 		try {
-			await app.signIn(email, password);
-		} catch (err) {
-			error =
-				(err instanceof FirebaseError && ERRORS[err.code]) ||
-				'Something went wrong. Please try again.';
+			const result = await app.signIn(email, password);
+			if (result.kind === 'ok') return;
+			if (result.kind === 'network') {
+				error = 'Could not reach the server. Check your connection.';
+			} else if (result.kind === 'unauthorized' && result.code === 'invalid_credentials') {
+				error = 'Incorrect email or password.';
+			} else if (result.kind === 'http' && result.code === 'too_many_attempts') {
+				error = 'Too many attempts. Try again in a few minutes.';
+			} else {
+				error = 'Something went wrong. Please try again.';
+			}
 		} finally {
 			busy = false;
 		}
