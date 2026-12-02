@@ -129,7 +129,7 @@ These must change together; only some are checked by tests.
 - Run make through `mise exec --`: a bare shell lacks golangci-lint and the pinned pnpm. A stray `.mise.toml` (often hidden by a global gitignore) overrides `mise.toml`; delete it if `pnpm --version` is not the pinned one. `mise install` can hit GitHub's rate limit; set `GITHUB_TOKEN`.
 - `make build-go` embeds whatever is in `internal/web/dist`; without `make frontend` first, `/` answers 503 `frontend not built: run make frontend`.
 - Kit 3 has no `$service-worker` module: the worker imports from `$app/service-worker`, `$app/env` and `$app/manifest`. `web/tsconfig.json` excludes the worker, so `pnpm check` type-checks it with its own `tsc -p src/service-worker/tsconfig.json`.
-- Shell scripts are POSIX `sh` with `set -eu`, must work with both BSD (macOS) and GNU/BusyBox `date`, print errors to stderr and leave stdout empty on failure. Do not pipe `api_get` into `jq` (`set -e` would miss the failure); assign first. On macOS `/bin/sh` is zsh in sh mode, where `set -u` errors on a `$3` that was not passed.
+- Shell scripts are POSIX `sh` with `set -eu`, must work with both BSD (macOS) and GNU/BusyBox `date`, print errors to stderr and leave stdout empty on failure. Do not pipe `api_get` into `jq` (`set -e` would miss the failure); assign first. On macOS `/bin/sh` runs the shell linked at `/private/var/select/sh`, by default Bash 3.2 in POSIX mode, where `set -u` errors on a `$3` that was not passed.
 - Scripts that `scripts/smoke.sh` and the release workflow call directly must be committed executable.
 - The README documents behavior in detail (timezones, overnight timers, script output, offline). When behavior changes, update it in a separate `docs:` commit.
 
