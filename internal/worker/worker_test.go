@@ -211,3 +211,43 @@ func TestRunOnceGoesOnAfterAStoreError(t *testing.T) {
 		t.Errorf("log %q does not report the error", f.log.String())
 	}
 }
+
+func TestRunOncePurgesExpiredLoginsHourly(t *testing.T) {
+	f := newFixture(t)
+	ctx := t.Context()
+	u := f.user("l@example.com", "")
+	base := time.Date(2026, 12, 2, 0, 0, 0, 0, time.UTC)
+	at := func(d time.Duration) int64 { return base.Add(d).UnixMilli() }
+	login := func(hash string, expires int64) {
+		if err := f.st.CreateLogin(ctx, u.ID, []byte(hash), 0, expires); err != nil {
+			t.Fatal(err)
+		}
+	}
+	// LoginUser at 0 sees every login still stored, purged or not by expiry.
+	live := func(hash string) bool {
+		_, err := f.st.LoginUser(ctx, []byte(hash), 0)
+		return err == nil
+	}
+	login("expired", at(-time.Minute))
+	login("live", at(2*time.Hour))
+	login("soon", at(10*time.Minute))
+
+	f.now = base
+	f.w.RunOnce(ctx)
+	if live("expired") || !live("live") || !live("soon") {
+		t.Fatal("first pass: want only the expired login purged")
+	}
+
+	// Half an hour on, "soon" has expired but the hourly purge is not due.
+	f.now = base.Add(30 * time.Minute)
+	f.w.RunOnce(ctx)
+	if !live("soon") {
+		t.Fatal("purged before the hour")
+	}
+
+	f.now = base.Add(time.Hour)
+	f.w.RunOnce(ctx)
+	if live("soon") || !live("live") {
+		t.Fatal("hourly pass: want soon purged and live kept")
+	}
+}
