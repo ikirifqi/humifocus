@@ -21,6 +21,38 @@
 		document.addEventListener('gesturestart', cancel);
 		return () => document.removeEventListener('gesturestart', cancel);
 	});
+
+	// An installed app is rarely loaded afresh, so look for a new release each time it comes to
+	// the front. A new worker takes over at once, and the page reloads to run the release it
+	// serves. The first worker of a device replaces none, so that install does not reload.
+	$effect(() => {
+		if (!('serviceWorker' in navigator)) return;
+		const { serviceWorker } = navigator;
+		const controlled = serviceWorker.controller !== null;
+		let reloading = false;
+
+		const update = async () => {
+			if (document.hidden) return;
+			try {
+				const registration = await serviceWorker.getRegistration();
+				await registration?.update();
+			} catch {
+				// Offline, or the server is restarting: the next time the app comes to the front asks again.
+			}
+		};
+		const reload = () => {
+			if (!controlled || reloading) return;
+			reloading = true;
+			location.reload();
+		};
+
+		document.addEventListener('visibilitychange', update);
+		serviceWorker.addEventListener('controllerchange', reload);
+		return () => {
+			document.removeEventListener('visibilitychange', update);
+			serviceWorker.removeEventListener('controllerchange', reload);
+		};
+	});
 </script>
 
 <svelte:head>
