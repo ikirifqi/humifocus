@@ -1,0 +1,159 @@
+// Package api is the humifocus HTTP layer: the JSON API under /api/, its
+// middleware, and the fallback to the embedded frontend for everything else.
+package api
+
+import (
+	"errors"
+	"log/slog"
+	"mime"
+	"net/http"
+	"runtime/debug"
+	"time"
+
+	"github.com/ikirifqi/humifocus/internal/auth"
+	"github.com/ikirifqi/humifocus/internal/store"
+	"github.com/ikirifqi/humifocus/internal/web"
+)
+
+// maxBodyBytes caps every request body (contract G).
+const maxBodyBytes = 64 << 10
+
+// Deps is everything the server needs from the outside world.
+type Deps struct {
+	Store  *store.Store
+	Logger *slog.Logger
+	// Now is the server clock; nil means time.Now.
+	Now func() time.Time
+	// Location is the server's default timezone for users without one.
+	Location             *time.Location
+	EnablePrayerFeatures bool
+	SecureCookies        bool
+	TrustProxyHeaders    bool
+}
+
+// Server serves the API and the frontend.
+type Server struct {
+	deps     Deps
+	now      func() time.Time
+	log      *slog.Logger
+	throttle *auth.Throttle
+	mux      *http.ServeMux
+	handler  http.Handler
+}
+
+// New builds a Server from deps and registers every route.
+func New(deps Deps) *Server {
+	s := &Server{deps: deps, now: deps.Now, log: deps.Logger, mux: http.NewServeMux()}
+	if s.now == nil {
+		s.now = time.Now
+	}
+	if s.log == nil {
+		s.log = slog.New(slog.DiscardHandler)
+	}
+	s.throttle = auth.NewThrottle(s.now)
+	s.routes()
+	s.handler = s.wrap(s.mux)
+	return s
+}
+
+// Handler returns the server's root handler with all middleware applied.
+func (s *Server) Handler() http.Handler {
+	return s.handler
+}
+
+func (s *Server) routes() {
+	fsys, err := web.FS()
+	if err != nil {
+		panic("api: embedded frontend: " + err.Error()) // fs.Sub of a constant valid path cannot fail
+	}
+	s.mux.HandleFunc("/api/", func(w http.ResponseWriter, _ *http.Request) {
+		writeError(w, http.StatusNotFound, "not_found")
+	})
+	s.mux.Handle("/", web.Handler(fsys))
+}
+
+// wrap applies the middleware chain, outermost first: request logging, panic
+// recovery, cross-origin protection, then the body rules.
+func (s *Server) wrap(h http.Handler) http.Handler {
+	cop := http.NewCrossOriginProtection()
+	cop.SetDenyHandler(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		writeError(w, http.StatusForbidden, "forbidden")
+	}))
+	return s.logRequests(s.recoverPanics(cop.Handler(limitBody(h))))
+}
+
+// recorder captures the status for logging and recovery. Unwrap lets
+// http.ResponseController reach the underlying writer (flush, deadlines).
+type recorder struct {
+	http.ResponseWriter
+	status int
+}
+
+func (r *recorder) WriteHeader(status int) {
+	if r.status == 0 {
+		r.status = status
+	}
+	r.ResponseWriter.WriteHeader(status)
+}
+
+func (r *recorder) Write(b []byte) (int, error) {
+	if r.status == 0 {
+		r.status = http.StatusOK
+	}
+	return r.ResponseWriter.Write(b)
+}
+
+func (r *recorder) Unwrap() http.ResponseWriter { return r.ResponseWriter }
+
+// logRequests logs method, path, status and duration of every request. It
+// never logs bodies, query strings, headers or cookies.
+func (s *Server) logRequests(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		start := time.Now()
+		rec := &recorder{ResponseWriter: w}
+		next.ServeHTTP(rec, r)
+		status := rec.status
+		if status == 0 {
+			status = http.StatusOK
+		}
+		s.log.Info("request", "method", r.Method, "path", r.URL.Path, "status", status, "duration", time.Since(start))
+	})
+}
+
+// recoverPanics turns a handler panic into a 500 JSON error when nothing has
+// been written yet. http.ErrAbortHandler keeps its meaning.
+func (s *Server) recoverPanics(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		defer func() {
+			v := recover()
+			if v == nil {
+				return
+			}
+			if err, ok := v.(error); ok && errors.Is(err, http.ErrAbortHandler) {
+				panic(v)
+			}
+			s.log.Error("handler panic", "method", r.Method, "path", r.URL.Path, "panic", v, "stack", string(debug.Stack()))
+			if rec, ok := w.(*recorder); ok && rec.status != 0 {
+				return
+			}
+			writeError(w, http.StatusInternalServerError, "internal_error")
+		}()
+		next.ServeHTTP(w, r)
+	})
+}
+
+// limitBody caps the body at 64 KiB and requires Content-Type
+// application/json on any request that carries a body.
+func limitBody(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.ContentLength != 0 {
+			mediaType, _, err := mime.ParseMediaType(r.Header.Get("Content-Type"))
+			if err != nil || mediaType != "application/json" {
+				writeError(w, http.StatusUnsupportedMediaType, "unsupported_media_type")
+				return
+			}
+			r.Body = http.MaxBytesReader(w, r.Body, maxBodyBytes)
+		}
+		next.ServeHTTP(w, r)
+	})
+}
