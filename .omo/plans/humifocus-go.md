@@ -451,7 +451,7 @@ Rules that hold for every todo:
   Commit: Y | feat(api): serve the signed-in state / feat(api): create, edit and delete projects / feat(api): store the user's timezone / feat(api): list sessions for a time range / feat(api): store the prayer city behind the feature flag
   Recommended task executor category: unspecified-high - several endpoints over one shared transaction.
 
-- [ ] 14. Timer endpoints with the seen check
+- [x] 14. Timer endpoints with the seen check
   What to do: `store.TimerOp(ctx, userID, now, loc, seen *int64, op)` that, in one write transaction, applies the rollover, compares `seen` with the stored timer per contract F, runs the `internal/timer` operation, writes the timer and any closed session, raises the revision only on a change, and returns the fresh State. Handlers for `POST /api/timer/start`, `/pause`, `/notes/add`, `/notes/edit`, `/notes/remove` per contract G; a mismatch answers 409 `stale_timer` with the fresh State in the body and writes nothing.
   Must NOT do: trust a time, a note timestamp or a session length from the client; write a timer outside `TimerOp`; skip the seen check on any of the five routes.
   Closes: GAP-2, GAP-4
