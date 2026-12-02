@@ -473,7 +473,7 @@ Rules that hold for every todo:
   Commit: Y | feat(api): stream change signals to signed-in devices
   Recommended task executor category: unspecified-high - a long-lived handler with shutdown and cross-process cases.
 
-- [ ] 16. Worker: close overnight timers, purge logins; `worker` and `all` commands
+- [x] 16. Worker: close overnight timers, purge logins; `worker` and `all` commands
   What to do: `store.TimerUsers(ctx)` returning the id of every user who has a timer (at most one row per user). `internal/worker` with `Run(ctx, deps)`: every `Interval` (default 30 s) run the rollover for those users with the same store code path the API uses (it does nothing for a timer whose day has not ended), and every hour `PurgeLogins`; one pass runs at start; errors are logged and the loop continues. `internal/cli/worker.go` registers `worker` (no HTTP); `internal/cli/all.go` registers `all`, running the server and the worker in one process under one context so the first to fail or a signal stops both; move what `server` and `all` share into a helper in `server.go`.
   Must NOT do: start a second timer rule implementation; sleep in tests (drive `RunOnce` with a fake clock); open HTTP from `worker`.
   Closes: GAP-4, GAP-8
