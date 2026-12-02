@@ -109,6 +109,31 @@ func TestBodyOverLimitIs400(t *testing.T) {
 	}
 }
 
+func TestProjectRequestTrailingJSON(t *testing.T) {
+	s, st, _ := newTestServer(t, nil)
+	_, cookie := signedIn(t, s, st)
+	const body = `{"name":"Project","color":"#123456"}`
+	for _, tc := range []struct {
+		name   string
+		suffix string
+		status int
+	}{
+		{"extra closing brace", "}", http.StatusBadRequest},
+		{"extra closing bracket", "]", http.StatusBadRequest},
+		{"second value", `{}`, http.StatusBadRequest},
+		{"whitespace", " \t\r\n", http.StatusCreated},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			rec := do(t, s.Handler(), http.MethodPost, "/api/projects", "application/json", body+tc.suffix, cookie)
+			if tc.status == http.StatusBadRequest {
+				wantJSONError(t, rec, tc.status, "invalid_request")
+			} else if rec.Code != tc.status {
+				t.Errorf("status = %d, want %d (body %q)", rec.Code, tc.status, rec.Body.String())
+			}
+		})
+	}
+}
+
 func TestPanicBecomesJSON500AndIsLogged(t *testing.T) {
 	var logs bytes.Buffer
 	s, _, _ := newTestServer(t, nil)

@@ -54,7 +54,7 @@ func Read(r io.Reader) (*File, error) {
 	if err := dec.Decode(&f); err != nil {
 		return nil, fmt.Errorf("read import file: %w", err)
 	}
-	if dec.More() {
+	if err := dec.Decode(&json.RawMessage{}); err != io.EOF {
 		return nil, errors.New("read import file: trailing data after the json object")
 	}
 	if err := f.Validate(); err != nil {

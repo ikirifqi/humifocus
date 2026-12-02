@@ -30,7 +30,7 @@ func openStore(t *testing.T) (*store.Store, *store.User) {
 }
 
 func TestReadTrimsAndAccepts(t *testing.T) {
-	f, err := Read(strings.NewReader(validFile))
+	f, err := Read(strings.NewReader(validFile + " \t\r\n"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -51,6 +51,8 @@ func TestReadRejects(t *testing.T) {
 		"unknown field":    strings.Replace(validFile, `"city"`, `"timer":null,"city"`, 1),
 		"long city":        strings.Replace(validFile, `" Jakarta "`, `"`+strings.Repeat("x", 101)+`"`, 1),
 		"trailing data":    validFile + `{}`,
+		"extra brace":      validFile + `}`,
+		"extra bracket":    validFile + `]`,
 	}
 	for name, body := range cases {
 		t.Run(name, func(t *testing.T) {
