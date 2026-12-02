@@ -14,7 +14,7 @@ HumiFocus is one program you run yourself. It serves the app, keeps the timer, a
 
 ## Features
 
-- **One-click context switching.** Choose a project and the timer starts; switching closes the previous session automatically.
+- **One-click context switching.** With no timer running, choose a project and press Start. While a timer runs, choosing another project switches to it at once and closes the previous session automatically.
 - **Pause and resume** without losing the session.
 - **Session notes.** Jot down what you did or where you left off, attached to the running session, and edit or remove them while it runs.
 - **Projects** with colors and the time logged on each.
@@ -130,7 +130,7 @@ Every flag has an environment variable:
 - A flag wins over its environment variable. Boolean variables take `true` or `false` (also `1` and `0`).
 - `--log-level` is `debug`, `info`, `warn` or `error`. It applies to `server`, `worker` and `all`, which log `log/slog` text on stderr.
 - Without `--password-stdin`, `user add` and `user passwd` ask for the password twice with no echo. If stdin is not a terminal they fail and name `--password-stdin`, which reads the first line of stdin instead: `printf '%s\n' "$PASSWORD" | humifocus user add --email you@example.com --password-stdin`. Passwords are 8 to 200 characters.
-- Exit status is 0 on success, 1 on a runtime error, and 2 on a usage error. `-h` on any command lists its flags.
+- Exit status is 0 on success, 1 on a runtime error, and 2 on a usage error. `-h` lists the flags of a command that takes them (`server`, `worker`, `all`, `import`, and each `user` subcommand); `version` takes none and just prints the version.
 - `server`, `worker` and `all` stop cleanly on `SIGINT` or `SIGTERM`.
 
 ## Running the server and the worker separately
