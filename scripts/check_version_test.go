@@ -156,6 +156,41 @@ func TestCheckVersionRejectsSameTriplePrerelease(t *testing.T) {
 	}
 }
 
+func TestCheckVersionAcceptsStableAfterItsOwnPrerelease(t *testing.T) {
+	// A release may follow its own prerelease: the point of shipping a
+	// release candidate is to ship the release it led to next.
+	dir := newTagRepo(t, "v2.0.0-rc.1")
+	code, stdout, stderr, lines := runCheckVersion(t, dir, "2.0.0")
+	if code != 0 {
+		t.Fatalf("check_version 2.0.0: exit %d, stderr %q", code, stderr)
+	}
+	if lines["tag"] != "v2.0.0" || lines["prerelease"] != "false" {
+		t.Errorf("tag=%q prerelease=%q, want v2.0.0/false (stdout %q)", lines["tag"], lines["prerelease"], stdout)
+	}
+
+	// A later prerelease of the same, still-unreleased, triple is also fine.
+	code, _, stderr, lines = runCheckVersion(t, dir, "2.0.0-rc.2")
+	if code != 0 {
+		t.Fatalf("check_version 2.0.0-rc.2: exit %d, stderr %q", code, stderr)
+	}
+	if lines["tag"] != "v2.0.0-rc.2" || lines["prerelease"] != "true" {
+		t.Errorf("tag=%q prerelease=%q, want v2.0.0-rc.2/true", lines["tag"], lines["prerelease"])
+	}
+}
+
+func TestCheckVersionRejectsPrereleaseOfAnAlreadyShippedVersion(t *testing.T) {
+	// Once a version has shipped stable, a release candidate for it makes
+	// no sense: there is nothing left to candidate for.
+	dir := newTagRepo(t, "v2.0.0")
+	code, _, stderr, _ := runCheckVersion(t, dir, "2.0.0-rc.1")
+	if code == 0 {
+		t.Fatal("check_version 2.0.0-rc.1: expected non-zero exit, got 0")
+	}
+	if !strings.Contains(stderr, "sort above") {
+		t.Errorf("stderr %q does not name the sort rule", stderr)
+	}
+}
+
 func TestCheckVersionFreshRepo(t *testing.T) {
 	// With no tags, the first version is accepted.
 	dir := newTagRepo(t)
