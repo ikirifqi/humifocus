@@ -4,8 +4,8 @@ import "crypto/rand"
 
 const idAlphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789"
 
-// newID returns 20 random characters from A-Za-z0-9, the Firestore auto-id
-// shape, so imported Firestore ids fit the same columns.
+// newID returns 20 random characters from A-Za-z0-9, matching the shape of
+// imported ids.
 func newID() string {
 	const n = 20
 	// 62 symbols: reject bytes >= 248 (4*62) so every symbol is equally likely.

@@ -10,9 +10,8 @@ export default defineConfig({
 				runes: ({ filename }) =>
 					filename.split(/[/\\]/).includes('node_modules') ? undefined : true
 			},
-			// Emit a single-page app: nothing is prerendered, every route is served by the
-			// fallback page. `index.html` is used because both Firebase Hosting (via a
-			// rewrite) and Cloudflare Pages (built-in SPA mode) serve it for unknown paths.
+			// Emit `index.html` as the SPA fallback. The static handler in internal/web
+			// serves it for unknown GET paths outside /api/ so client-side routing works.
 			adapter: adapter({ fallback: 'index.html', strict: true }),
 			paths: { relative: false }
 		})
