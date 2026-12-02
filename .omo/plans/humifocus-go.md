@@ -429,7 +429,7 @@ Rules that hold for every todo:
   Commit: Y | feat(web): add the humifocus icon / build(web): generate pwa icons from the icon / feat(web): add a web app manifest and icon links
   Recommended task executor category: visual-engineering - icon and manifest assets for the app's identity.
 
-- [ ] 12. HTTP server, sign-in and sign-out
+- [x] 12. HTTP server, sign-in and sign-out
   What to do: `internal/api` with `New(Deps) *Server` and `Handler()`: a `net/http.ServeMux` with method patterns, wrapped by request logging (method, path, status, duration; never bodies or cookies), panic recovery to a 500 JSON error, `http.NewCrossOriginProtection()`, the 64 KiB body cap and the JSON content-type rule of contract G; helpers `writeJSON`, `writeError`, `decode`; `requireUser` middleware (cookie to login row to user, sliding expiry per contract H, 401 `unauthorized` otherwise); `POST /api/login` (dummy verify for unknown emails, throttle by email and by client IP, sets the cookie, answers `{"user":{"id","email"}}` for now), `POST /api/logout`; unknown `/api/` paths answer 404 JSON; everything else goes to `web.Handler(web.FS())`. `internal/cli/server.go` registers `server`: load config, open the store, serve with `ReadHeaderTimeout` 10 s, cancel the base context then `Shutdown` within 10 s on SIGINT or SIGTERM, log the address, and warn when `--secure-cookies` is off on a non-loopback address.
   Must NOT do: add CORS headers; set `WriteTimeout` on the server (the event stream is long-lived); log secrets; register a health endpoint.
   Closes: GAP-1, GAP-8
