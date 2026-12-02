@@ -407,7 +407,7 @@ Rules that hold for every todo:
   Commit: Y | refactor(web): drop prayer timetable uploads
   Recommended task executor category: unspecified-low - deletions across four files guided by the type checker.
 
-- [ ] 10. Configuration and the `user` commands
+- [x] 10. Configuration and the `user` commands
   What to do: `internal/config` with one `Config` struct, `Register(fs *flag.FlagSet, groups...)` and `Load` implementing the table of contract D (flag over environment over default; `--timezone` validated with `time.LoadLocation`; `--log-level` one of debug, info, warn, error; builds the `slog` logger). `internal/cli/user.go` registering `user` with `add`, `list`, `passwd`, `remove` per contract D: `list` prints one `email<TAB>created (RFC 3339)` line per user ordered by email; `add` and `passwd` read the password from the first stdin line with `--password-stdin`, or prompt twice with `term.ReadPassword` when stdin is a terminal. Adds `golang.org/x/term`.
   Must NOT do: accept a password as a flag or argument; print a password or hash; create a user through HTTP.
   Closes: GAP-8
