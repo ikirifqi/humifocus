@@ -462,7 +462,7 @@ Rules that hold for every todo:
   Commit: Y | feat(store): change the timer only while it is the one seen / feat(api): start, switch and pause the timer / feat(api): add, edit and remove session notes
   Recommended task executor category: deep-low - the concurrency-sensitive core, settled by the old code and the rules package.
 
-- [ ] 15. Live change stream
+- [x] 15. Live change stream
   What to do: `internal/api/events.go` with a hub (`Subscribe(userID) (ch, cancel)`, `Notify(userID)`, `Run(ctx)`) and `GET /api/events` per contract G: on connect send `event: change` with the current revision; send it again whenever the revision moves; `: ping` every 25 s; flush through `http.ResponseController`; clear the write deadline; end when the request or the server's base context ends. Every handler that changed something calls `Notify`. `Run` also reads `store.Revisions` for the subscribed users on a ticker (1 s; the interval and the ping interval are fields, so tests set them small) and notifies on a difference, so writes from another process arrive.
   Must NOT do: send state in the stream (the client refetches); keep a stream open past shutdown; buffer unboundedly for a slow client (a subscriber channel holds one pending signal).
   Closes: GAP-3
