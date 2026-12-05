@@ -1,9 +1,9 @@
 import { browser } from '$app/env';
 import { MediaQuery } from 'svelte/reactivity';
 import * as api from '#lib/api.js';
-import type { Note, Project, Result, Session, State, Timer } from '#lib/api.js';
+import type { Note, Project, Release, Result, Session, State, Timer } from '#lib/api.js';
 
-export type { Note, Project, Session } from '#lib/api.js';
+export type { Note, Project, Release, ReleaseCheck, Result, Session } from '#lib/api.js';
 
 export const PALETTE = [
 	'#4f7fd9',
@@ -38,6 +38,11 @@ function loadTheme(): Theme {
 }
 
 const fail = (err: unknown) => console.error('HumiFocus sync failed:', err);
+
+const sleep = (ms: number) => new Promise((done) => setTimeout(done, ms));
+
+/** How long to wait for the server to come back on a new binary. */
+const RESTART_WAIT_MS = 120000;
 
 class App {
 	/** The signed-in user, or `null` when signed out. */
@@ -245,6 +250,53 @@ class App {
 			this.#openStream();
 			fail(result);
 		}
+	}
+
+	/** A release call's answer; a 401 signs the device out like any other. */
+	async #release<T>(call: Promise<Result<T>>) {
+		const auth = this.#auth;
+		const result = await call;
+		if (auth === this.#auth && result.kind === 'unauthorized') this.#clear();
+		return result;
+	}
+
+	/** The server's version, platform and last update check. */
+	getRelease() {
+		return this.#release(api.getRelease());
+	}
+
+	/** Ask the server to check the registry for a newer release. */
+	checkRelease() {
+		return this.#release(api.checkRelease());
+	}
+
+	/** Ask the server to install the newer release; it restarts once the answer is sent. */
+	updateRelease() {
+		return this.#release(api.updateRelease());
+	}
+
+	/**
+	 * Wait for the server to answer on `version` after it restarted, then fetch the state, which
+	 * reopens the event stream, and look for the new release's service worker, which reloads the
+	 * page onto the new app. Resolves to the release, or `null` if the server did not come back.
+	 */
+	async waitForRestart(version: string): Promise<Release | null> {
+		const deadline = Date.now() + RESTART_WAIT_MS;
+		while (Date.now() < deadline) {
+			await sleep(1000);
+			const result = await this.#release(api.getRelease());
+			if (result.kind === 'unauthorized') return null;
+			if (result.kind !== 'ok' || result.data.version !== version) continue;
+			this.#closeStream();
+			await this.#refresh();
+			try {
+				await (await navigator.serviceWorker?.getRegistration())?.update();
+			} catch {
+				// The layout looks for the new worker again the next time the app comes to the front.
+			}
+			return result.data;
+		}
+		return null;
 	}
 
 	toggleTheme() {

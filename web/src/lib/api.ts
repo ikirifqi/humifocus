@@ -44,6 +44,24 @@ export interface State {
 	sessions: Session[];
 }
 
+/** The last registry check since the server started. */
+export interface ReleaseCheck {
+	current_version: string;
+	latest_version: string;
+	update_available: boolean;
+	checked_at: number;
+}
+
+/** The running server's version and whether it can update itself. */
+export interface Release {
+	version: string;
+	os: string;
+	arch: string;
+	enabled: boolean;
+	updating: boolean;
+	last_check: ReleaseCheck | null;
+}
+
 export type Result<T = State> =
 	| { kind: 'ok'; data: T }
 	| { kind: 'stale'; state: State }
@@ -108,3 +126,7 @@ export const deleteProject = (id: string) =>
 export const getSessions = (from: number, to: number) =>
 	request<{ sessions: Session[] }>(`/sessions?from=${from}&to=${to}`);
 export const putCity = (city: string) => request<State>('/city', 'PUT', { city });
+export const getRelease = () => request<Release>('/release');
+export const checkRelease = () => request<ReleaseCheck>('/release/check', 'POST');
+export const updateRelease = () =>
+	request<{ version: string; restarting: boolean }>('/release/update', 'POST');
