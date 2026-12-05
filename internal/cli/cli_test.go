@@ -52,3 +52,13 @@ func TestRunVersionPrintsVersion(t *testing.T) {
 		t.Errorf("Run(version) stderr = %q, want empty", stderr)
 	}
 }
+
+func TestRunVersionJSON(t *testing.T) {
+	code, stdout, stderr := runCli(t, []string{"version", "--json"})
+	if code != 0 || stdout != "{\"version\":\"dev\"}\n" || stderr != "" {
+		t.Errorf("version --json = %d %q %q, want 0 and {\"version\":\"dev\"}", code, stdout, stderr)
+	}
+	if code, _, _ := runCli(t, []string{"version", "--nope"}); code != 2 {
+		t.Errorf("version --nope exit code = %d, want 2", code)
+	}
+}
