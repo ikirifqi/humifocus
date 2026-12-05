@@ -30,7 +30,7 @@ func init() {
 
 // serverGroups are the settings of every command that serves http.
 var serverGroups = []string{config.GroupDB, config.GroupAddr, config.GroupTimezone,
-	config.GroupPrayer, config.GroupSecure, config.GroupProxy, config.GroupLogLevel}
+	config.GroupPrayer, config.GroupSecure, config.GroupProxy, config.GroupLogLevel, config.GroupRelease}
 
 func runServer(args []string, _ io.Reader, _ io.Writer, stderr io.Writer) int {
 	cfg, ok := parseConfig("server", args, stderr, serverGroups...)

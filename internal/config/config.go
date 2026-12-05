@@ -27,6 +27,7 @@ const (
 	GroupSecure   = "secure"
 	GroupProxy    = "proxy"
 	GroupLogLevel = "loglevel"
+	GroupRelease  = "release"
 )
 
 // Config is the resolved configuration. Location is the parsed timezone and
@@ -41,6 +42,11 @@ type Config struct {
 	TrustProxyHeaders    bool
 	LogLevel             slog.Level
 	Logger               *slog.Logger
+	// DevrepoReadKey reads releases from the package registry; empty
+	// disables updating from the app. Environment only, never a flag.
+	DevrepoReadKey string
+	// ReleaseURL is the registry repository the updater reads.
+	ReleaseURL string
 }
 
 // Options are the environment and output hooks used by Parse. Both may be
@@ -66,6 +72,8 @@ type entry struct {
 	isBool  bool
 	defStr  string
 	defBool bool
+	// envOnly entries have no flag, so a secret never reaches the argv.
+	envOnly bool
 }
 
 var allFlags = []*entry{
@@ -76,10 +84,13 @@ var allFlags = []*entry{
 	{group: GroupSecure, name: "secure-cookies", env: "HUMIFOCUS_SECURE_COOKIES", isBool: true, defBool: false},
 	{group: GroupProxy, name: "trust-proxy-headers", env: "HUMIFOCUS_TRUST_PROXY_HEADERS", isBool: true, defBool: false},
 	{group: GroupLogLevel, name: "log-level", env: "HUMIFOCUS_LOG_LEVEL", defStr: "info"},
+	{group: GroupRelease, name: "devrepo-read-key", env: "HUMIFOCUS_DEVREPO_READ_KEY", defStr: "", envOnly: true},
+	{group: GroupRelease, name: "release-url", env: "HUMIFOCUS_RELEASE_URL", defStr: "https://package.devrepo.my.id/shinobi/humifocus", envOnly: true},
 }
 
 // Register defines the flags of the given groups on fs and returns a Set
 // whose Parse resolves them. With no groups, every flag is registered.
+// Environment-only settings join the Set but get no flag.
 func Register(fs *flag.FlagSet, groups ...string) *Set {
 	var entries []*entry
 	for _, e := range allFlags {
@@ -88,6 +99,8 @@ func Register(fs *flag.FlagSet, groups ...string) *Set {
 		}
 		entries = append(entries, e)
 		switch {
+		case e.envOnly:
+			// No flag: the value comes from the environment or the default.
 		case e.isBool:
 			fs.Bool(e.name, e.defBool, usageOf(e))
 		default:
@@ -160,7 +173,7 @@ func (s *Set) Parse(args []string, opts *Options) (*Config, error) {
 			continue
 		}
 		value := e.defStr
-		if set[e.name] {
+		if !e.envOnly && set[e.name] {
 			value = s.fs.Lookup(e.name).Value.String()
 		} else if env, ok := getenv(e.env); ok {
 			value = env
@@ -172,6 +185,10 @@ func (s *Set) Parse(args []string, opts *Options) (*Config, error) {
 			c.Addr = value
 		case "timezone":
 			c.Timezone = value
+		case "devrepo-read-key":
+			c.DevrepoReadKey = value
+		case "release-url":
+			c.ReleaseURL = value
 		case "log-level":
 			level, err := parseLevel(value)
 			if err != nil {

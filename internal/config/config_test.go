@@ -222,3 +222,43 @@ func TestEnvErrorNamesTheVariable(t *testing.T) {
 		t.Errorf("EnvError = %q, want the value", err)
 	}
 }
+
+func TestReleaseSettingsComeOnlyFromTheEnvironment(t *testing.T) {
+	c, err := resolve(t, nil, []string{"HUMIFOCUS_DEVREPO_READ_KEY=secret", "HUMIFOCUS_RELEASE_URL=http://registry/x"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if c.DevrepoReadKey != "secret" || c.ReleaseURL != "http://registry/x" {
+		t.Errorf("key = %q, url = %q, want the environment values", c.DevrepoReadKey, c.ReleaseURL)
+	}
+
+	c, err = resolve(t, nil, []string{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if c.DevrepoReadKey != "" || c.ReleaseURL != "https://package.devrepo.my.id/shinobi/humifocus" {
+		t.Errorf("defaults: key = %q, url = %q", c.DevrepoReadKey, c.ReleaseURL)
+	}
+
+	for _, flagArg := range []string{"--devrepo-read-key=secret", "--release-url=http://x"} {
+		if _, err := resolve(t, []string{flagArg}, []string{}); err == nil {
+			t.Errorf("%s was accepted as a flag", flagArg)
+		}
+	}
+}
+
+func TestReleaseSettingsAreNotInTheUsage(t *testing.T) {
+	var usage strings.Builder
+	fs := flag.NewFlagSet("all", flag.ContinueOnError)
+	fs.SetOutput(&usage)
+	Register(fs)
+	fs.PrintDefaults()
+	for _, secret := range []string{"DEVREPO", "devrepo", "RELEASE_URL", "release-url"} {
+		if strings.Contains(usage.String(), secret) {
+			t.Errorf("usage mentions %q:\n%s", secret, usage.String())
+		}
+	}
+	if !strings.Contains(usage.String(), "-addr") {
+		t.Errorf("usage lost the regular flags:\n%s", usage.String())
+	}
+}
