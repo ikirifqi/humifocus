@@ -29,6 +29,11 @@ type Deps struct {
 	EnablePrayerFeatures bool
 	SecureCookies        bool
 	TrustProxyHeaders    bool
+	// Updater checks for and installs new releases; nil disables updating.
+	Updater Updater
+	// Restart asks the process to restart on the installed binary. It is
+	// called after an update's answer is flushed and must not block.
+	Restart func()
 }
 
 // Server serves the API and the frontend.
@@ -38,6 +43,7 @@ type Server struct {
 	log      *slog.Logger
 	throttle *auth.Throttle
 	hub      *Hub
+	release  releaseState
 	mux      *http.ServeMux
 	handler  http.Handler
 }
@@ -82,6 +88,9 @@ func (s *Server) routes() {
 	s.mux.Handle("DELETE /api/projects/{id}", s.requireUser(s.handleDeleteProject))
 	s.mux.Handle("PUT /api/timezone", s.requireUser(s.handleTimezone))
 	s.mux.Handle("GET /api/sessions", s.requireUser(s.handleSessions))
+	s.mux.Handle("GET /api/release", s.requireUser(s.handleRelease))
+	s.mux.Handle("POST /api/release/check", s.requireUser(s.handleReleaseCheck))
+	s.mux.Handle("POST /api/release/update", s.requireUser(s.handleReleaseUpdate))
 	if s.deps.EnablePrayerFeatures {
 		// Without the flag the pattern is absent and /api/ answers 404.
 		s.mux.Handle("PUT /api/city", s.requireUser(s.handleCity))
