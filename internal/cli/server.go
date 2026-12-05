@@ -9,16 +9,37 @@ import (
 	"log/slog"
 	"net"
 	"net/http"
+	"os"
 	"os/signal"
+	"sync/atomic"
 	"syscall"
 	"time"
 
 	"github.com/ikirifqi/humifocus/internal/api"
 	"github.com/ikirifqi/humifocus/internal/config"
+	"github.com/ikirifqi/humifocus/internal/release"
 	"github.com/ikirifqi/humifocus/internal/store"
+	"github.com/ikirifqi/humifocus/internal/version"
 )
 
 const shutdownTimeout = 10 * time.Second
+
+// reexec replaces the process with the binary now on disk, with the same
+// arguments, environment and pid. Tests swap it so they never replace the
+// test process.
+var reexec = func() error {
+	exe, err := os.Executable()
+	if err != nil {
+		return err
+	}
+	return syscall.Exec(exe, os.Args, os.Environ())
+}
+
+// newUpdater builds the release updater from the configuration; tests swap
+// it for a fake.
+var newUpdater = func(cfg *config.Config) api.Updater {
+	return &release.Updater{BaseURL: cfg.ReleaseURL, Token: cfg.DevrepoReadKey, Current: version.Version}
+}
 
 // serverListening is called with the bound address once the server accepts
 // connections; tests use it to know when to signal.
@@ -37,8 +58,8 @@ func runServer(args []string, _ io.Reader, _ io.Writer, stderr io.Writer) int {
 	if !ok {
 		return 2
 	}
-	return withStore(cfg, func(ctx context.Context, st *store.Store) error {
-		return runHTTP(ctx, cfg, st)
+	return withRestart(cfg, func(ctx context.Context, st *store.Store, restart func()) error {
+		return runHTTP(ctx, cfg, st, restart)
 	})
 }
 
@@ -84,8 +105,34 @@ func withStore(cfg *config.Config, fn func(ctx context.Context, st *store.Store)
 	return 0
 }
 
-// runHTTP serves the api and its change hub until ctx is done.
-func runHTTP(ctx context.Context, cfg *config.Config, st *store.Store) error {
+// withRestart runs fn like withStore and hands it a restart function that
+// stops fn's context. Once fn has returned and the store is closed, a
+// requested restart re-executes the binary in place, so the updated one
+// serves the same address and database under the same pid.
+func withRestart(cfg *config.Config, fn func(ctx context.Context, st *store.Store, restart func()) error) int {
+	var requested atomic.Bool
+	code := withStore(cfg, func(ctx context.Context, st *store.Store) error {
+		ctx, cancel := context.WithCancel(ctx)
+		defer cancel()
+		return fn(ctx, st, func() {
+			requested.Store(true)
+			cancel()
+		})
+	})
+	if code != 0 || !requested.Load() {
+		return code
+	}
+	cfg.Logger.Info("restarting on the updated binary")
+	if err := reexec(); err != nil {
+		cfg.Logger.Error("restart failed; the updated binary runs on the next start", "err", err)
+		return 1
+	}
+	return 0
+}
+
+// runHTTP serves the api and its change hub until ctx is done. restart asks
+// the process to restart after an update.
+func runHTTP(ctx context.Context, cfg *config.Config, st *store.Store, restart func()) error {
 	srv := api.New(api.Deps{
 		Store:                st,
 		Logger:               cfg.Logger,
@@ -94,6 +141,8 @@ func runHTTP(ctx context.Context, cfg *config.Config, st *store.Store) error {
 		EnablePrayerFeatures: cfg.EnablePrayerFeatures,
 		SecureCookies:        cfg.SecureCookies,
 		TrustProxyHeaders:    cfg.TrustProxyHeaders,
+		Updater:              newUpdater(cfg),
+		Restart:              restart,
 	})
 	// The hub polls revisions until ctx ends; streams themselves end
 	// earlier, through the base context in serve.
