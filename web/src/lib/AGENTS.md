@@ -20,6 +20,7 @@ App state, the API client, domain logic, and UI components. Imported as `#lib/<f
 - `#apply` ignores a State for the same user whose `revision` is older than the one shown, so a slow refresh never replaces a newer answer.
 - `app.now` is `Date.now()` plus the offset to `state.now`, so the screen follows the server's clock. Day math in `format.ts` stays browser-local.
 - `selected` is the only device-local choice (project picked while no timer runs). After a rollover the closed timer's project becomes `selected` again if it still exists. The theme lives in `localStorage` (`humifocus:theme`), so it applies before sign-in.
+- Release calls (`getRelease`, `checkRelease`, `updateRelease`, `waitForRestart`) return their `Result` to the settings page and keep nothing in the mirror: the version comes from `GET /api/release`, not from State. After an update, `waitForRestart` refetches the state, which reopens the event stream through `#refresh`.
 - Read `allSessions` for anything shown to the user: the finished sessions plus a live row for the running timer (`id: 'live'`, `live: true`). `sessions` alone leaves the running one out.
 - `ready` turns true as soon as a cached state is restored, or when the first request settles, so the layout renders nothing instead of flashing sign-in.
 

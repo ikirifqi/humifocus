@@ -50,6 +50,8 @@ Each release on the [Releases page](https://github.com/ikirifqi/humifocus/releas
 | `humifocus_darwin_amd64` | macOS, Intel         |
 | `humifocus_darwin_arm64` | macOS, Apple silicon |
 
+Stable releases are also published to the DevRepo package registry as `shinobi/humifocus/<os>_<arch>`, one package per platform holding the same binary per version. Prereleases are on GitHub only. That registry is what [Updating](#updating) reads.
+
 Download the file for your machine, check it, and make it executable:
 
 ```sh
@@ -100,7 +102,7 @@ humifocus user list
 humifocus user passwd --email E [--password-stdin]
 humifocus user remove --email E
 humifocus import --email E --file export.json [--replace]
-humifocus version
+humifocus version [--json]
 ```
 
 | Command       | Does                                                                                                       |
@@ -113,7 +115,7 @@ humifocus version
 | `user passwd` | Sets a new password and signs the account out everywhere.                                                  |
 | `user remove` | Deletes the account and everything it owns, and signs it out everywhere.                                   |
 | `import`      | Loads a history exported from the Firebase version. See [Migrating](#migrating-from-the-firebase-version). |
-| `version`     | Prints the version.                                                                                        |
+| `version`     | Prints the version; `--json` prints `{"version":"1.2.0"}`.                                                 |
 
 Every flag has an environment variable:
 
@@ -126,11 +128,14 @@ Every flag has an environment variable:
 | `--secure-cookies`         | `HUMIFOCUS_SECURE_COOKIES`         | false                                                 | server, all         |
 | `--trust-proxy-headers`    | `HUMIFOCUS_TRUST_PROXY_HEADERS`    | false                                                 | server, all         |
 | `--log-level`              | `HUMIFOCUS_LOG_LEVEL`              | `info`                                                | all                 |
+| (none)                     | `HUMIFOCUS_DEVREPO_READ_KEY`       | empty: updating from the app is disabled              | server, all         |
+| (none)                     | `HUMIFOCUS_RELEASE_URL`            | `https://package.devrepo.my.id/shinobi/humifocus`     | server, all         |
 
 - A flag wins over its environment variable. Boolean variables take `true` or `false` (also `1` and `0`).
+- `HUMIFOCUS_DEVREPO_READ_KEY` and `HUMIFOCUS_RELEASE_URL` have no flag, so the key never shows in the process list or in `-h`. See [Updating](#updating).
 - `--log-level` is `debug`, `info`, `warn` or `error`. It applies to `server`, `worker` and `all`, which log `log/slog` text on stderr.
 - Without `--password-stdin`, `user add` and `user passwd` ask for the password twice with no echo. If stdin is not a terminal they fail and name `--password-stdin`, which reads the first line of stdin instead: `printf '%s\n' "$PASSWORD" | humifocus user add --email you@example.com --password-stdin`. Passwords are 8 to 200 characters.
-- Exit status is 0 on success, 1 on a runtime error, and 2 on a usage error. `-h` lists the flags of a command that takes them (`server`, `worker`, `all`, `import`, and each `user` subcommand); `version` takes none and just prints the version.
+- Exit status is 0 on success, 1 on a runtime error, and 2 on a usage error. `-h` lists the flags of a command that takes them (`server`, `worker`, `all`, `import`, and each `user` subcommand); `version` takes only `--json`.
 - `server`, `worker` and `all` stop cleanly on `SIGINT` or `SIGTERM`.
 
 ## Running the server and the worker separately
@@ -143,6 +148,19 @@ humifocus worker --db /var/lib/humifocus/humifocus.db
 ```
 
 The worker checks every 30 seconds for timers that have reached their midnight and closes them, and purges expired logins every hour. The server notices the worker's changes within a second and pushes them to open devices. Both processes must share one database file on one machine; do not run more than one worker per database.
+
+## Updating
+
+Open **Settings** (the gear in the header). The version card shows the running version and platform. With `HUMIFOCUS_DEVREPO_READ_KEY` set to a key that can read `shinobi/humifocus`, **Check for updates** asks the registry for the latest stable release of this platform, and **Update to <version>** installs it:
+
+- The server downloads the new binary into the directory of the running one, runs it to confirm it reports the expected version, and renames it over the old file. Anything that fails leaves the running binary as it was. A link to the binary is kept; the file it points to is replaced.
+- That directory must be writable by the user HumiFocus runs as. A binary owned by root in `/usr/local/bin` cannot update itself; install it somewhere its own user owns, or update it by hand.
+- The server then stops cleanly, closes the database and starts the new binary in its place, with the same arguments, environment and process id, so launchd and systemd see no restart. Open devices reconnect, and the app reloads itself onto the new release.
+- Only a version above the running one is installed. The registry's "latest" is whatever was published most recently, so an older version there is refused.
+- The registry is contacted only when you press a button; HumiFocus never checks on its own.
+- Only the HTTP process updates itself. In [split mode](#running-the-server-and-the-worker-separately) the `server` restarts on the new binary, but a running `worker` keeps the old one until you restart it; if both run the same file, that restart picks up the update.
+
+Without the key, the card says that updating from the app is disabled, and you upgrade by downloading a release as in [Install](#install).
 
 ## Data
 
@@ -269,7 +287,7 @@ The code layout, architecture rules and gotchas are in [AGENTS.md](AGENTS.md).
 ## CI and releases
 
 - **CI** (`.github/workflows/ci.yml`) runs on every push to `main` and every pull request, as six parallel jobs: `go-lint`, `go-test`, `go-vuln`, `web`, `scripts`, and `build`, which cross-compiles the release binaries and smoke-tests the Linux one on the runner and inside a bare `alpine:3` container. It uses no secrets, so it runs on forks.
-- **Release** (`.github/workflows/release.yml`) runs by hand from the **Actions** tab on `main`. Enter a version such as `1.2.0`: it must be semver, must not exist as a tag, and must sort above every existing `v*` tag. The workflow runs all of CI, builds the four binaries and checksums, and publishes a GitHub release tagged `v1.2.0` with them attached. A version with a suffix, such as `1.3.0-beta.1`, becomes a prerelease. Nothing is tagged unless the checks and builds pass.
+- **Release** (`.github/workflows/release.yml`) runs by hand from the **Actions** tab on `main`. Enter a version such as `1.2.0`: it must be semver, must not exist as a tag, and must sort above every existing `v*` tag. The workflow runs all of CI, builds the four binaries and checksums, uploads each binary to DevRepo at `shinobi/humifocus/<os>_<arch>` (with the `DEVREPO_PUBLISH_KEY` secret; the job fails without it), and publishes a GitHub release tagged `v1.2.0` with them attached. A version with a suffix, such as `1.3.0-beta.1`, becomes a prerelease, which is published on GitHub only. Nothing is tagged unless the checks and builds pass.
 
 ## Contributing
 

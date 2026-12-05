@@ -25,6 +25,7 @@ HumiFocus is a simple timer for people who constantly switch context, keeping th
 │   ├── api/                  # HTTP handlers, middleware, SSE hub
 │   ├── worker/               # midnight rollover, expired-login purge
 │   ├── importer/             # Firestore export file -> SQLite
+│   ├── release/              # registry version check and in-place binary update
 │   ├── web/                  # //go:embed all:dist and the SPA handler
 │   └── version/              # Version, set with -ldflags
 ├── web/                      # the SvelteKit app; see web/src/lib/AGENTS.md
@@ -36,26 +37,27 @@ HumiFocus is a simple timer for people who constantly switch context, keeping th
 
 ## Where to look
 
-| Task                                    | Location                                                             |
-| --------------------------------------- | -------------------------------------------------------------------- |
-| Session length, midnight, transitions   | `internal/timer`                                                     |
-| A query, the schema, a migration        | `internal/store`, `internal/store/migrations/`                       |
-| The State JSON and the rollover         | `internal/store/state.go`                                            |
-| Seen-checked timer writes               | `internal/store/timer_op.go`, `internal/api/timer.go`, `notes.go`    |
-| Routes and middleware                   | `internal/api/server.go` (`routes()`, `wrap`)                        |
-| Login, cookie, throttle                 | `internal/api/auth.go`, `internal/auth`                              |
-| Live updates                            | `internal/api/events.go` (hub), `web/src/lib/app.svelte.ts`          |
-| Flags and environment variables         | `internal/config/config.go`                                          |
-| A subcommand                            | `internal/cli/<name>.go`                                             |
-| Static files and cache headers          | `internal/web/handler.go`                                            |
-| Every `fetch` in the browser            | `web/src/lib/api.ts`                                                 |
-| App state, offline cache, timer actions | `web/src/lib/app.svelte.ts`                                          |
-| Service worker and app updates          | `web/src/service-worker/index.ts`, `web/src/routes/+layout.svelte`   |
-| Prayer calculation and cities           | `web/src/lib/prayer.ts`                                              |
-| JSON for n8n and other tools            | `scripts/fetch_projects.sh`, `scripts/fetch_metrics.sh`              |
-| Firebase migration path                 | `scripts/export_firestore.sh`, `internal/importer`, `cli/import.go`  |
-| CI and release                          | `.github/workflows/`, `scripts/smoke.sh`, `scripts/check_version.sh` |
-| User-facing behavior docs               | `README.md` (keep in step with behavior; see Gotchas)                |
+| Task                                    | Location                                                                                 |
+| --------------------------------------- | ---------------------------------------------------------------------------------------- |
+| Session length, midnight, transitions   | `internal/timer`                                                                         |
+| A query, the schema, a migration        | `internal/store`, `internal/store/migrations/`                                           |
+| The State JSON and the rollover         | `internal/store/state.go`                                                                |
+| Seen-checked timer writes               | `internal/store/timer_op.go`, `internal/api/timer.go`, `notes.go`                        |
+| Routes and middleware                   | `internal/api/server.go` (`routes()`, `wrap`)                                            |
+| Login, cookie, throttle                 | `internal/api/auth.go`, `internal/auth`                                                  |
+| Live updates                            | `internal/api/events.go` (hub), `web/src/lib/app.svelte.ts`                              |
+| Flags and environment variables         | `internal/config/config.go`                                                              |
+| A subcommand                            | `internal/cli/<name>.go`                                                                 |
+| Static files and cache headers          | `internal/web/handler.go`                                                                |
+| Every `fetch` in the browser            | `web/src/lib/api.ts`                                                                     |
+| App state, offline cache, timer actions | `web/src/lib/app.svelte.ts`                                                              |
+| Service worker and app updates          | `web/src/service-worker/index.ts`, `web/src/routes/+layout.svelte`                       |
+| Prayer calculation and cities           | `web/src/lib/prayer.ts`                                                                  |
+| JSON for n8n and other tools            | `scripts/fetch_projects.sh`, `scripts/fetch_metrics.sh`                                  |
+| Release check, update, restart in place | `internal/release`, `internal/api/release.go`, `withRestart` in `internal/cli/server.go` |
+| Firebase migration path                 | `scripts/export_firestore.sh`, `internal/importer`, `cli/import.go`                      |
+| CI and release                          | `.github/workflows/`, `scripts/smoke.sh`, `scripts/check_version.sh`                     |
+| User-facing behavior docs               | `README.md` (keep in step with behavior; see Gotchas)                                    |
 
 ## Commands
 
@@ -104,17 +106,17 @@ Binary commands: `humifocus server|worker|all`, `user add|list|passwd|remove`, `
 
 These must change together; only some are checked by tests.
 
-| If you change                                                                                               | Also change                                                                           |
-| ----------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------- |
-| `State` and its parts in `internal/store/state.go`, or `timer.Timer`/`timer.Session`/`timer.Note` JSON tags | The `State`, `Timer`, `Session`, `Project`, `Note` types in `web/src/lib/api.ts`      |
-| The schema (a new `migrations/NNNN_name.sql`, never an edit of a shipped one)                               | The store methods and their tests; numbering must stay 1..N with no gaps              |
-| `SessionOf` arithmetic in `internal/timer`                                                                  | The README's script notes; `scripts/fetch_metrics.sh` reads sessions from the API     |
-| A route, body or answer in `internal/api`                                                                   | `web/src/lib/api.ts`, and `scripts/humifocus.sh`/`fetch_*.sh` if they call it         |
-| `/api/login`, `/api/logout`, `/api/state`, `/api/sessions`                                                  | `scripts/humifocus.sh`, `scripts/fetch_metrics.sh`, `scripts/smoke.sh`                |
-| A flag or environment variable in `internal/config`                                                         | The README's command table                                                            |
-| Validation rules in `internal/api` (names, colors, notes, city)                                             | The copy in `internal/importer` (`File.Validate`)                                     |
-| The import file shape                                                                                       | `scripts/export_firestore.sh` and its test                                            |
-| Release file names in the `Makefile` `dist` target                                                          | `.github/workflows/release.yml`, `scripts/smoke.sh` callers, the README install table |
+| If you change                                                                                               | Also change                                                                                                                       |
+| ----------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------- |
+| `State` and its parts in `internal/store/state.go`, or `timer.Timer`/`timer.Session`/`timer.Note` JSON tags | The `State`, `Timer`, `Session`, `Project`, `Note` types in `web/src/lib/api.ts`                                                  |
+| The schema (a new `migrations/NNNN_name.sql`, never an edit of a shipped one)                               | The store methods and their tests; numbering must stay 1..N with no gaps                                                          |
+| `SessionOf` arithmetic in `internal/timer`                                                                  | The README's script notes; `scripts/fetch_metrics.sh` reads sessions from the API                                                 |
+| A route, body or answer in `internal/api`                                                                   | `web/src/lib/api.ts`, and `scripts/humifocus.sh`/`fetch_*.sh` if they call it                                                     |
+| `/api/login`, `/api/logout`, `/api/state`, `/api/sessions`                                                  | `scripts/humifocus.sh`, `scripts/fetch_metrics.sh`, `scripts/smoke.sh`                                                            |
+| A flag or environment variable in `internal/config`                                                         | The README's command table                                                                                                        |
+| Validation rules in `internal/api` (names, colors, notes, city)                                             | The copy in `internal/importer` (`File.Validate`)                                                                                 |
+| The import file shape                                                                                       | `scripts/export_firestore.sh` and its test                                                                                        |
+| Release file names in the `Makefile` `dist` target                                                          | `.github/workflows/release.yml` (also the DevRepo path), `internal/release`, `scripts/smoke.sh` callers, the README install table |
 
 ## Gotchas
 
