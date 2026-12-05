@@ -1,7 +1,9 @@
 name: Release
 
 # Release a version by hand: validate it against the existing tags, run the
-# full CI suite, then build the linux and macOS binaries and publish a GitHub
+# full CI suite, then build the linux and macOS binaries, upload each to the
+# DevRepo registry at shinobi/humifocus/<os>_<arch> (stable releases only, so
+# a prerelease never becomes the in-app update target), and publish a GitHub
 # release. Dispatched from the Actions tab with the version, e.g. 1.2.0 or
 # 1.3.0-beta.1 (a leading v is also accepted).
 on:
@@ -75,6 +77,36 @@ jobs:
 
       - name: Smoke test the linux binary
         run: scripts/smoke.sh dist/humifocus_linux_amd64
+
+      # Before the tag: a failed upload leaves no tag and no half-published
+      # release. The registry's latest is publish order, so prereleases stay
+      # on GitHub only.
+      - name: Upload the binaries to DevRepo
+        if: needs.version.outputs.prerelease != 'true'
+        env:
+          DEVREPO_PUBLISH_KEY: ${{ secrets.DEVREPO_PUBLISH_KEY }}
+          REGISTRY: https://package.devrepo.my.id/shinobi/humifocus
+        run: |
+          if [ -z "$DEVREPO_PUBLISH_KEY" ]; then
+            echo "::error::The DEVREPO_PUBLISH_KEY secret is not set."
+            exit 1
+          fi
+          version=${TAG#v}
+          uploaded=0
+          for platform in linux_amd64 linux_arm64 darwin_amd64 darwin_arm64; do
+            file=humifocus_$platform
+            url=$REGISTRY/$platform/$version/$file
+            # The key goes to curl on stdin, never in its arguments or the log.
+            printf 'user = "token:%s"\n' "$DEVREPO_PUBLISH_KEY" |
+              curl --config - --fail --silent --show-error --retry 3 \
+                --upload-file "dist/$file" "$url" > /dev/null
+            echo "Uploaded $url"
+            uploaded=$((uploaded + 1))
+          done
+          if [ "$uploaded" -ne 4 ]; then
+            echo "::error::Uploaded $uploaded binaries, want 4."
+            exit 1
+          fi
 
       - name: Publish the GitHub release
         run: |
