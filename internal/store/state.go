@@ -171,11 +171,11 @@ func Location(u *User, defaultLoc *time.Location) *time.Location {
 	return loc
 }
 
-// zoneName is loc's IANA name. time.Local only knows itself as "Local",
+// ZoneName is loc's IANA name. time.Local only knows itself as "Local",
 // which a client cannot use, so its name comes from $TZ or the
 // /etc/localtime symlink, as Go itself resolves it; "Local" stays only when
 // neither names a loadable zone.
-func zoneName(loc *time.Location) string {
+func ZoneName(loc *time.Location) string {
 	if loc != time.Local {
 		return loc.String()
 	}
@@ -236,7 +236,7 @@ func (s *Store) buildState(ctx context.Context, userID string, now int64, defaul
 		Version:  version.Version,
 		Now:      now,
 		Revision: u.Revision,
-		User:     StateUser{ID: u.ID, Email: u.Email, Timezone: zoneName(loc)},
+		User:     StateUser{ID: u.ID, Email: u.Email, Timezone: ZoneName(loc)},
 		Projects: []StateProject{},
 		Sessions: []*StateSession{},
 	}

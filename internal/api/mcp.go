@@ -324,7 +324,7 @@ func (s *Server) toolListProjects(r *http.Request, u *store.User) (any, error) {
 	for i, p := range projects {
 		out[i] = mcpProject{ID: p.ID, Name: p.Name, Color: p.Color, LoggedMs: p.LoggedMs}
 	}
-	return map[string]any{"timezone": store.Location(u, s.defaultLoc()).String(), "projects": out}, nil
+	return map[string]any{"timezone": store.ZoneName(store.Location(u, s.defaultLoc())), "projects": out}, nil
 }
 
 type metricsArgs struct {
@@ -426,7 +426,7 @@ func (s *Server) toolDailyMetrics(r *http.Request, u *store.User, raw json.RawMe
 	if err != nil {
 		return nil, err
 	}
-	out := mcpMetrics{Timezone: loc.String(), From: first.Format(time.DateOnly), To: last.Format(time.DateOnly), Days: []mcpDay{}}
+	out := mcpMetrics{Timezone: store.ZoneName(loc), From: first.Format(time.DateOnly), To: last.Format(time.DateOnly), Days: []mcpDay{}}
 	if args.ProjectID != "" {
 		sessions = slices.DeleteFunc(sessions, func(sess *store.StateSession) bool { return sess.ProjectID != args.ProjectID })
 		for _, p := range projects {

@@ -105,15 +105,15 @@ func TestWriteErrorRollsBack(t *testing.T) {
 
 func TestZoneNameOfLocal(t *testing.T) {
 	t.Setenv("TZ", "Asia/Jakarta")
-	if got := zoneName(time.Local); got != "Asia/Jakarta" {
-		t.Fatalf("zoneName(Local) with TZ = %q", got)
+	if got := ZoneName(time.Local); got != "Asia/Jakarta" {
+		t.Fatalf("ZoneName(Local) with TZ = %q", got)
 	}
 	t.Setenv("TZ", "")
-	if got := zoneName(time.Local); got != "UTC" {
-		t.Fatalf("zoneName(Local) with empty TZ = %q", got)
+	if got := ZoneName(time.Local); got != "UTC" {
+		t.Fatalf("ZoneName(Local) with empty TZ = %q", got)
 	}
-	if got := zoneName(time.UTC); got != "UTC" {
-		t.Fatalf("zoneName(UTC) = %q", got)
+	if got := ZoneName(time.UTC); got != "UTC" {
+		t.Fatalf("ZoneName(UTC) = %q", got)
 	}
 }
 
