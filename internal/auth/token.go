@@ -6,6 +6,7 @@ import (
 	"encoding/base64"
 	"errors"
 	"fmt"
+	"strings"
 )
 
 const tokenLen = 32
@@ -38,4 +39,25 @@ func HashToken(plain string) ([]byte, error) {
 func hashRawToken(raw []byte) []byte {
 	sum := sha256.Sum256(raw)
 	return sum[:]
+}
+
+// accessKeyPrefix marks an access key, so it is recognisable in a config
+// file and never mistaken for a login token.
+const accessKeyPrefix = "hfk_"
+
+// NewAccessKey returns a fresh access key: plain is shown to its owner once,
+// and hash, the SHA-256 of its random bytes, is all that is stored.
+func NewAccessKey() (plain string, hash []byte) {
+	token, hash := NewToken()
+	return accessKeyPrefix + token, hash
+}
+
+// HashAccessKey returns the stored hash of a plain access key, or an error
+// when plain is not shaped like one.
+func HashAccessKey(plain string) ([]byte, error) {
+	token, ok := strings.CutPrefix(plain, accessKeyPrefix)
+	if !ok {
+		return nil, errors.New("decode access key: missing prefix")
+	}
+	return HashToken(token)
 }

@@ -53,3 +53,21 @@ func TestHashTokenMalformed(t *testing.T) {
 		t.Fatal("HashToken accepted an empty plain value")
 	}
 }
+
+func TestAccessKeyRoundTrip(t *testing.T) {
+	plain, hash := NewAccessKey()
+	if len(plain) != len("hfk_")+43 || plain[:4] != "hfk_" {
+		t.Fatalf("access key %q is not hfk_ and 43 base64url characters", plain)
+	}
+	got, err := HashAccessKey(plain)
+	if err != nil || !bytes.Equal(got, hash) {
+		t.Fatalf("HashAccessKey = %x, %v; want %x", got, err, hash)
+	}
+	token := plain[4:]
+	if _, err := HashAccessKey(token); err == nil {
+		t.Error("a login token was accepted as an access key")
+	}
+	if _, err := HashAccessKey("hfk_"); err == nil {
+		t.Error("an empty access key was accepted")
+	}
+}
