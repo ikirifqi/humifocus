@@ -16,9 +16,10 @@ HumiFocus is one program you run yourself. It serves the app, keeps the timer, a
 
 - **One-click context switching.** With no timer running, choose a project and press Start. While a timer runs, choosing another project switches to it at once and closes the previous session automatically.
 - **Pause and resume** without losing the session.
-- **Session notes.** Jot down what you did or where you left off, attached to the running session, and edit or remove them while it runs.
+- **Session notes.** Jot down what you did or where you left off, attached to the running session, and edit or remove them while it runs. Each note shows how long it was the active context: up to the next note, or to the end of the session for the last one.
 - **Projects** with colors and the time logged on each.
-- **Analytics** over 7, 30, or 90 days: total focus, daily average, time per project, a day-by-day history with notes, and CSV or JSON export of the chosen range and project.
+- **Analytics** over 7, 30, or 90 days: total focus, daily average, time per project, a day-by-day history with notes and their durations, and CSV or JSON export of the chosen range and project.
+- **MCP access.** Give an agent such as Claude or Codex read-only access to your projects and daily metrics with a key you create in Settings. See [MCP](#mcp).
 - **Synced across devices.** The timer lives on the server, so a change on one device shows on the others within about a second, without a reload. A session is timed exactly even with no tab open, and a timer left running overnight is closed at your midnight by the server itself.
 - **Safe with stale devices.** A timer change only applies while the server's timer is still the one the device shows. A phone that wakes up behind cannot undo what another device did; it catches up instead.
 - **Installable app.** Add it to your home screen or dock. Once loaded online, it opens without a connection and shows the last day it saw. Starting, switching, pausing, notes and project changes need a connection, so they are disabled offline. A new release is picked up by itself the next time the app comes to the front.
@@ -200,6 +201,42 @@ Add `--trust-proxy-headers` only when the proxy is yours: the login throttle the
 
 The proxy must not buffer `/api/events`, a Server-Sent Events stream. HumiFocus sends `X-Accel-Buffering: no`, which nginx honours.
 
+## Note durations
+
+A note accounts for the time from when it was written to the next note, and the last note runs to the end of its session. A session that starts at 00:00:00 with notes at 00:00:05 and 00:30:00 and ends at 01:00:00 gives the first note 29m 55s and the second 30m. Durations count timed time only, like sessions: a pause does not lengthen the open note, which freezes while the timer is paused and grows again on resume. Time before the first note belongs to no note.
+
+Notes written before HumiFocus recorded durations get one from their timestamps, which is exact unless the session was paused before the note.
+
+## MCP
+
+HumiFocus serves the [Model Context Protocol](https://modelcontextprotocol.io) at `/mcp` on the same address as the app, so an MCP client can read your data. Access is per user and read-only: nothing over MCP can start, stop or change a timer, a project or a note.
+
+1. Open **Settings** and, under **MCP access**, create a key with a name you will recognise, such as the client and the machine it runs on.
+2. Copy the key. It starts with `hfk_` and is shown only this once; HumiFocus keeps a hash of it, never the key itself, and never logs it.
+3. Point the client at `http://127.0.0.1:8080/mcp` (your server's address) with the key as a bearer token.
+
+```sh
+# Claude Code
+claude mcp add --transport http humifocus http://127.0.0.1:8080/mcp \
+  --header "Authorization: Bearer $HUMIFOCUS_MCP_KEY"
+
+# Codex
+codex mcp add humifocus --url http://127.0.0.1:8080/mcp --bearer-token-env-var HUMIFOCUS_MCP_KEY
+```
+
+A key reads only the account that made it, and no password or browser login is involved. Revoke a key in Settings and the next request with it is refused. Each key shows when it was last used.
+
+Two tools are offered:
+
+| Tool            | Arguments                                         | Answers                                                                                                                                   |
+| --------------- | ------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
+| `list_projects` | none                                              | Your projects with their ids, colors and logged time, and your timezone                                                                   |
+| `daily_metrics` | `from`, optional `to` (`YYYY-MM-DD`), `projectId` | Every day in the range with its total, time per project, and sessions with their notes and note durations, for one project or all of them |
+
+Days are calendar days in your timezone, as in the app, and a range is at most 366 days. A running session counts up to the moment of the call and is marked `live`. A deleted project keeps its history under the name `Deleted project`.
+
+The endpoint speaks the Streamable HTTP transport with plain JSON answers and no sessions, for clients on protocol versions `2025-03-26` through `2026-07-28`. Behind a reverse proxy, `/mcp` needs no special handling. As with the app, use HTTPS beyond your own machine: the key is a password for your data.
+
 ## Fetch projects and metrics
 
 Two scripts print your data as JSON, so tools such as n8n can read it. They sign in with a HumiFocus login, so they only see that account's data, and they sign out again when they finish. They need `curl` and `jq`, and `scripts/humifocus.sh` next to them. `HUMIFOCUS_URL` is the address of your server.
@@ -227,11 +264,17 @@ HUMIFOCUS_URL=http://127.0.0.1:8080 scripts/fetch_metrics.sh "abcd123" "you@exam
   "hours": 2,
   "totalMs": 7200000,
   "sessions": 2,
-  "notes": [{ "at": "2026-11-02T03:14:00Z", "text": "Fixed the login form" }]
+  "notes": [
+    {
+      "at": "2026-11-02T03:14:00Z",
+      "text": "Fixed the login form",
+      "durationMs": 2700000
+    }
+  ]
 }
 ```
 
-The day is `today`, `yesterday`, or a date such as `2026-11-02`, in the timezone of the script's `TZ`. Set `TZ=Asia/Jakarta` on machines that run in UTC. Time leaves out pauses. A running session counts up to the moment you ask, as the server times it. A project with no sessions that day reports zero, a deleted project keeps its history, and an unknown project id is an error.
+The day is `today`, `yesterday`, or a date such as `2026-11-02`, in the timezone of the script's `TZ`. Set `TZ=Asia/Jakarta` on machines that run in UTC. Time leaves out pauses. Each note's `durationMs` is its [duration](#note-durations). A running session counts up to the moment you ask, as the server times it. A project with no sessions that day reports zero, a deleted project keeps its history, and an unknown project id is an error.
 
 Errors go to stderr with a non-zero exit, and stdout stays empty. Arguments are visible in your shell history and the process list, so pass the password from a secret store where you can, such as `"$HUMIFOCUS_PASSWORD"`.
 

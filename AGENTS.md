@@ -52,6 +52,8 @@ HumiFocus is a simple timer for people who constantly switch context, keeping th
 | Every `fetch` in the browser            | `web/src/lib/api.ts`                                                                     |
 | App state, offline cache, timer actions | `web/src/lib/app.svelte.ts`                                                              |
 | Service worker and app updates          | `web/src/service-worker/index.ts`, `web/src/routes/+layout.svelte`                       |
+| MCP endpoint and access keys            | `internal/api/mcp.go`, `internal/api/keys.go`, `internal/store/access_keys.go`           |
+| Note durations                          | `timer.Durations`, `decodeNotes` in `internal/store/sessions.go`                         |
 | JSON for n8n and other tools            | `scripts/fetch_projects.sh`, `scripts/fetch_metrics.sh`                                  |
 | Release check, update, restart in place | `internal/release`, `internal/api/release.go`, `withRestart` in `internal/cli/server.go` |
 | Firebase migration path                 | `scripts/export_firestore.sh`, `internal/importer`, `cli/import.go`                      |
@@ -110,6 +112,7 @@ These must change together; only some are checked by tests.
 | The schema (a new `migrations/NNNN_name.sql`, never an edit of a shipped one)                               | The store methods and their tests; numbering must stay 1..N with no gaps                                                          |
 | `SessionOf` arithmetic in `internal/timer`                                                                  | The README's script notes; `scripts/fetch_metrics.sh` reads sessions from the API                                                 |
 | A route, body or answer in `internal/api`                                                                   | `web/src/lib/api.ts`, and `scripts/humifocus.sh`/`fetch_*.sh` if they call it                                                     |
+| The MCP tools' arguments or answers in `internal/api/mcp.go`                                                | The README's MCP section                                                                                                          |
 | `/api/login`, `/api/logout`, `/api/state`, `/api/sessions`                                                  | `scripts/humifocus.sh`, `scripts/fetch_metrics.sh`, `scripts/smoke.sh`                                                            |
 | A flag or environment variable in `internal/config`                                                         | The README's command table                                                                                                        |
 | Validation rules in `internal/api` (names, colors, notes and the rest)                                      | The copy in `internal/importer` (`File.Validate`)                                                                                 |
