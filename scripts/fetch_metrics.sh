@@ -5,7 +5,8 @@
 #   HUMIFOCUS_URL=... scripts/fetch_metrics.sh PROJECT_ID EMAIL PASSWORD DAY
 #
 # DAY is `today`, `yesterday`, or YYYY-MM-DD, in the timezone of the TZ environment variable.
-# A running session counts up to its last save, which the app makes every minute while it is open.
+# A running session counts up to the moment of the request, as the server times it. Each note
+# carries durationMs, the counted time from it to the next note or to the end of its session.
 
 set -eu
 
@@ -68,7 +69,8 @@ printf '%s' "$sessions" | jq --arg date "$day" --arg id "$project" \
 			.[].notes[]
 			| {
 				at: (.at / 1000 | floor | todate),
-				text: .text
+				text: .text,
+				durationMs: .durationMs
 			}
 		]
 	}'

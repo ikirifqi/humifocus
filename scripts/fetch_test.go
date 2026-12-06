@@ -236,7 +236,7 @@ func TestFetchMetricsSumsTheDay(t *testing.T) {
 				Start: start, End: start + hour, TotalMs: hour, ProjectID: p.ID,
 			}
 			if i == 0 {
-				sess.Notes = []timer.Note{{At: noteAt, Text: "first note"}}
+				sess.Notes = []timer.Note{{At: noteAt, Text: "first note", ElapsedMs: noteAt - start}}
 			}
 			if err := st.UpsertSession(context.Background(), u.ID, sess); err != nil {
 				t.Fatal(err)
@@ -268,10 +268,11 @@ func TestFetchMetricsSumsTheDay(t *testing.T) {
 	if len(notes) != 1 {
 		t.Fatalf("notes = %v, want 1 note", notes)
 	}
-	wantKeys(t, notes[0], "at", "text")
+	wantKeys(t, notes[0], "at", "text", "durationMs")
 	wantAt := time.Unix(noteAt/1000, 0).UTC().Format("2006-01-02T15:04:05Z")
-	if raw(t, notes[0], "at") != `"`+wantAt+`"` || raw(t, notes[0], "text") != `"first note"` {
-		t.Fatalf("note = %v, want at=%q text=%q", notes[0], wantAt, "first note")
+	// The note is 15 minutes into a one-hour session, so it runs for the other 45.
+	if raw(t, notes[0], "at") != `"`+wantAt+`"` || raw(t, notes[0], "text") != `"first note"` || raw(t, notes[0], "durationMs") != "2700000" {
+		t.Fatalf("note = %v, want at=%q text=%q durationMs=2700000", notes[0], wantAt, "first note")
 	}
 	wantLoginsEmpty(t, server)
 }
