@@ -32,6 +32,18 @@ export function totalsByProject(sessions: Session[]) {
 	return totals;
 }
 
+/**
+ * The notes of a session that has counted `total` so far, each with the counted time it accounts
+ * for: up to the next note, and up to `total` for the last. Mirrors `timer.Durations` on the
+ * server, so the running timer's last note can grow between server answers.
+ */
+export function withDurations(notes: Note[], total: number): Note[] {
+	return notes.map((n, i) => ({
+		...n,
+		durationMs: Math.max(0, (notes[i + 1]?.elapsedMs ?? Math.max(total, n.elapsedMs)) - n.elapsedMs)
+	}));
+}
+
 function loadTheme(): Theme {
 	const saved = browser ? localStorage.getItem(THEME_KEY) : null;
 	return saved === 'light' || saved === 'dark' ? saved : 'system';
@@ -87,6 +99,9 @@ class App {
 			: 0
 	);
 
+	/** The running timer's notes, the last one counting up with the timer. */
+	timerNotes = $derived(this.timer ? withDurations(this.timer.notes, this.elapsed) : []);
+
 	/** Finished sessions plus the running one, if any. */
 	allSessions: Session[] = $derived.by(() => {
 		if (!this.timer) return this.sessions;
@@ -98,7 +113,7 @@ class App {
 				end: this.now,
 				totalMs: this.elapsed,
 				projectId: this.timer.projectId,
-				notes: this.timer.notes,
+				notes: this.timerNotes,
 				live: true
 			}
 		];

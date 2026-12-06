@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { resolve } from '$app/paths';
 	import { app, totalsByProject, type Session } from '#lib/app.svelte.js';
-	import { formatDuration, formatTime, pad, startOfDay } from '#lib/format.js';
+	import { formatDuration, formatSpan, formatTime, pad, startOfDay } from '#lib/format.js';
 
 	const RANGES = [7, 30, 90];
 	const DAY = 86400000;
@@ -101,7 +101,7 @@
 					iso(s.start),
 					iso(s.end),
 					Math.round(s.totalMs / 60000),
-					s.notes.map((n) => n.text).join('; ')
+					s.notes.map((n) => `${n.text} (${formatSpan(n.durationMs)})`).join('; ')
 				]
 					.map(cell)
 					.join(',')
@@ -142,7 +142,7 @@
 				end: iso(s.end),
 				totalMs: s.totalMs,
 				live: !!s.live,
-				notes: s.notes.map((n) => ({ at: iso(n.at), text: n.text }))
+				notes: s.notes.map((n) => ({ at: iso(n.at), text: n.text, durationMs: n.durationMs }))
 			}))
 		};
 		download(JSON.stringify(stats, null, 2), 'application/json', 'json');
@@ -300,7 +300,10 @@
 										{#if s.notes.length}
 											<ul>
 												{#each s.notes as n, i (i)}
-													<li>{n.text}</li>
+													<li>
+														<span class="note-text">{n.text}</span>
+														<span class="note-dur">{formatSpan(n.durationMs)}</span>
+													</li>
 												{/each}
 											</ul>
 										{/if}
@@ -650,6 +653,25 @@
 		font-size: 13px;
 		color: var(--fg2);
 		line-height: 1.4;
+	}
+
+	li {
+		display: flex;
+		gap: 10px;
+		justify-content: space-between;
+	}
+
+	.note-text {
+		min-width: 0;
+		overflow-wrap: anywhere;
+	}
+
+	.note-dur {
+		font-family: var(--mono);
+		font-size: 12px;
+		color: var(--fg3);
+		white-space: nowrap;
+		font-variant-numeric: tabular-nums;
 	}
 
 	.session-dur {

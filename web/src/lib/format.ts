@@ -7,6 +7,14 @@ export function formatDuration(ms: number) {
 	return Math.floor(m / 60) + 'h ' + pad(m % 60) + 'm';
 }
 
+/** Duration to the second, such as `45s`, `29m 55s` or `1h 05m`. */
+export function formatSpan(ms: number) {
+	const s = Math.max(0, Math.floor(ms / 1000));
+	if (s < 60) return s + 's';
+	if (s < 3600) return Math.floor(s / 60) + 'm ' + pad(s % 60) + 's';
+	return Math.floor(s / 3600) + 'h ' + pad(Math.floor(s / 60) % 60) + 'm';
+}
+
 /** Stopwatch digits such as `01:24:09`. */
 export function formatDigits(ms: number) {
 	const s = Math.floor(ms / 1000);

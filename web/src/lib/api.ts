@@ -1,6 +1,10 @@
 export interface Note {
 	at: number;
 	text: string;
+	/** The session's counted time when the note was written. */
+	elapsedMs: number;
+	/** Counted time from this note to the next, or to the session's end for the last one. */
+	durationMs: number;
 }
 
 export interface Project {

@@ -1,10 +1,10 @@
 <script lang="ts">
 	import { app } from '#lib/app.svelte.js';
 	import { clickOutside } from '#lib/click-outside.js';
-	import { formatTime } from '#lib/format.js';
+	import { formatSpan, formatTime } from '#lib/format.js';
 
 	let open = $state(false);
-	const notes = $derived(app.timer?.notes ?? []);
+	const notes = $derived(app.timerNotes);
 	let editing = $state<{ at: number; text: string } | null>(null);
 	/** When the note awaiting confirmation to remove was written. */
 	let deleting = $state<number | null>(null);
@@ -40,7 +40,11 @@
 				<ul>
 					{#each notes as n, i (i)}
 						<li>
-							<span class="at">{formatTime(n.at)}</span>
+							<span class="at"
+								>{formatTime(n.at)}<span class="dur" title="Time on this note"
+									>{formatSpan(n.durationMs)}</span
+								></span
+							>
 							{#if editing?.at === n.at}
 								<form onsubmit={save}>
 									<!-- the form opens on an explicit click, so focus belongs in its input -->
@@ -196,6 +200,18 @@
 		color: var(--fg3);
 		flex-shrink: 0;
 		padding-top: 2px;
+	}
+
+	.at {
+		display: flex;
+		flex-direction: column;
+		align-items: flex-end;
+		min-width: 64px;
+	}
+
+	.dur {
+		color: var(--fg2);
+		font-variant-numeric: tabular-nums;
 	}
 
 	.text {
