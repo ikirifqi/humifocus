@@ -247,6 +247,9 @@ func (s *Store) buildState(ctx context.Context, userID string, now int64, defaul
 	if st.Timer, err = s.Timer(ctx, userID); err != nil {
 		return nil, err
 	}
+	if st.Timer != nil {
+		timer.Durations(st.Timer.Notes, timer.Counted(st.Timer, now))
+	}
 	projects, err := s.ListProjects(ctx, userID)
 	if err != nil {
 		return nil, err

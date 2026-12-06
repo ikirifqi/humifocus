@@ -36,6 +36,7 @@ func TestUpsertSessionReplacesSameStart(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	want.Notes[0].DurationMs = 3500 // derived on read from the stored elapsed time
 	if len(got) != 1 || !reflect.DeepEqual(*got[0], want) {
 		t.Fatalf("sessions = %+v, want only %+v", got, want)
 	}

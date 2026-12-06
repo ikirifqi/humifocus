@@ -22,7 +22,7 @@ func (s *Store) Timer(ctx context.Context, userID string) (*timer.Timer, error) 
 	if err != nil {
 		return nil, fmt.Errorf("store: read timer: %w", err)
 	}
-	if t.Notes, err = decodeNotes(notes); err != nil {
+	if t.Notes, err = decodeNotes(notes, t.StartedAt); err != nil {
 		return nil, err
 	}
 	return &t, nil

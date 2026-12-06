@@ -2,6 +2,7 @@ package store
 
 import (
 	"errors"
+	"fmt"
 	"testing"
 	"time"
 
@@ -113,5 +114,52 @@ func TestZoneNameOfLocal(t *testing.T) {
 	}
 	if got := zoneName(time.UTC); got != "UTC" {
 		t.Fatalf("zoneName(UTC) = %q", got)
+	}
+}
+
+// Notes stored before their elapsed time was recorded get it from their
+// timestamp, so existing history shows durations with no data work.
+func TestLegacyNotesGetDurations(t *testing.T) {
+	s, _ := openTemp(t)
+	ctx := t.Context()
+	u := mustUser(t, s, "a@example.com")
+	const start = int64(1_780_000_000_000)
+	if _, err := s.q.ExecContext(ctx,
+		`INSERT INTO sessions (user_id, start, "end", total_ms, project_id, notes) VALUES (?, ?, ?, ?, ?, ?)`,
+		u.ID, start, start+3_600_000, 3_600_000, "p",
+		fmt.Sprintf(`[{"at":%d,"text":"a"},{"at":%d,"text":"b"}]`, start+5000, start+1_800_000)); err != nil {
+		t.Fatal(err)
+	}
+	got, err := s.SessionsBetween(ctx, u.ID, start, start+1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	notes := got[0].Notes
+	if notes[0].DurationMs != 1_795_000 || notes[1].DurationMs != 1_800_000 {
+		t.Fatalf("notes = %+v, want 29m55s then 30m", notes)
+	}
+}
+
+// The running timer's last note grows with the timer and stops while paused.
+func TestStateTimerNoteDurationsFollowTheCountedTime(t *testing.T) {
+	s, _ := openTemp(t)
+	ctx := t.Context()
+	u := mustUser(t, s, "a@example.com")
+	const start = int64(1_780_000_000_000)
+	running := &timer.Timer{ProjectID: "p", StartedAt: start, ResumedAt: start}
+	running, _ = timer.AddNote(running, "first", start)
+	running, _ = timer.AddNote(running, "second", start+5000)
+	running, _ = timer.Pause(running, true, start+65000)
+	if err := s.PutTimer(ctx, u.ID, running); err != nil {
+		t.Fatal(err)
+	}
+	for _, now := range []int64{start + 65000, start + 600000} {
+		st, err := s.State(ctx, u.ID, now, time.UTC, StateOptions{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if d := st.Timer.Notes; d[0].DurationMs != 5000 || d[1].DurationMs != 60000 {
+			t.Fatalf("at %d notes = %+v, want 5s and 60s", now-start, d)
+		}
 	}
 }

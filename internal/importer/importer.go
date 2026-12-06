@@ -133,6 +133,8 @@ func validateSession(s *timer.Session) error {
 			return fmt.Errorf("note %d: negative at", j)
 		}
 		n.Text = strings.TrimSpace(n.Text)
+		// Exported notes carry no elapsed time; estimate it as for old notes.
+		n.ElapsedMs = timer.EstimateElapsed(n.At, s.Start)
 		if c := utf8.RuneCountInString(n.Text); c < 1 || c > 1000 {
 			return fmt.Errorf("note %d: text must be 1 to 1000 characters", j)
 		}

@@ -8,23 +8,44 @@ import (
 	"github.com/ikirifqi/humifocus/internal/timer"
 )
 
+// storedNote is a note as it is kept in the database. A note's duration is
+// derived from the next note, so it is never stored. ElapsedMs is missing
+// from notes written before it was recorded.
+type storedNote struct {
+	At        int64  `json:"at"`
+	Text      string `json:"text"`
+	ElapsedMs *int64 `json:"elapsedMs,omitempty"`
+}
+
 // encodeNotes stores notes as a JSON array, never null.
 func encodeNotes(notes []timer.Note) (string, error) {
-	if notes == nil {
-		notes = []timer.Note{}
+	stored := make([]storedNote, len(notes))
+	for i, n := range notes {
+		stored[i] = storedNote{At: n.At, Text: n.Text, ElapsedMs: &n.ElapsedMs}
 	}
-	b, err := json.Marshal(notes)
+	b, err := json.Marshal(stored)
 	if err != nil {
 		return "", fmt.Errorf("store: encode notes: %w", err)
 	}
 	return string(b), nil
 }
 
-// decodeNotes reads a stored JSON array, always answering a non-nil slice.
-func decodeNotes(raw string) ([]timer.Note, error) {
-	notes := []timer.Note{}
-	if err := json.Unmarshal([]byte(raw), &notes); err != nil {
+// decodeNotes reads a stored JSON array of the notes of a timer or session
+// that started at start, always answering a non-nil slice. A note without
+// its elapsed time gets the estimate from its timestamp.
+func decodeNotes(raw string, start int64) ([]timer.Note, error) {
+	var stored []storedNote
+	if err := json.Unmarshal([]byte(raw), &stored); err != nil {
 		return nil, fmt.Errorf("store: decode notes: %w", err)
+	}
+	notes := make([]timer.Note, len(stored))
+	for i, n := range stored {
+		notes[i] = timer.Note{At: n.At, Text: n.Text}
+		if n.ElapsedMs != nil {
+			notes[i].ElapsedMs = *n.ElapsedMs
+		} else {
+			notes[i].ElapsedMs = timer.EstimateElapsed(n.At, start)
+		}
 	}
 	return notes, nil
 }
@@ -63,10 +84,11 @@ func scanSession(row interface{ Scan(...any) error }) (*timer.Session, error) {
 	if err := row.Scan(&sess.Start, &sess.End, &sess.TotalMs, &sess.ProjectID, &notes); err != nil {
 		return nil, fmt.Errorf("store: scan session: %w", err)
 	}
-	decoded, err := decodeNotes(notes)
+	decoded, err := decodeNotes(notes, sess.Start)
 	if err != nil {
 		return nil, err
 	}
+	timer.Durations(decoded, sess.TotalMs)
 	sess.Notes = decoded
 	return &sess, nil
 }
