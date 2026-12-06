@@ -37,8 +37,9 @@ export interface State {
 	now: number;
 	revision: number;
 	user: { id: string; email: string; timezone: string };
-	features: { prayer: boolean };
-	city: string | null;
+	/** Present only when the server turned an optional feature on. */
+	features?: { prayer: boolean };
+	city?: string | null;
 	timer: Timer | null;
 	projects: Project[];
 	sessions: Session[];

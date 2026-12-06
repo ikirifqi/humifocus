@@ -54,7 +54,7 @@ class App {
 	projects = $state.raw<Project[]>([]);
 	sessions = $state.raw<Session[]>([]);
 	timer = $state.raw<Timer | null>(null);
-	features = $state.raw<State['features']>({ prayer: false });
+	features = $state.raw<NonNullable<State['features']>>({ prayer: false });
 	/** Project chosen while no timer runs, kept on this device until `start`. */
 	selected = $state<string | null>(null);
 	/** Prayer city; `null` uses the default. */
@@ -142,8 +142,8 @@ class App {
 		const previous = sameUser ? this.timer : null;
 		const { id, email } = state.user;
 		this.user = { id, email };
-		this.features = state.features;
-		this.city = state.city;
+		this.features = state.features ?? { prayer: false };
+		this.city = state.city ?? null;
 		this.timer = state.timer;
 		this.projects = state.projects;
 		this.sessions = state.sessions;
