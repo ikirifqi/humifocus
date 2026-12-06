@@ -98,6 +98,9 @@ func (s *Server) routes() {
 		// Without the flag the pattern is absent and /api/ answers 404.
 		s.mux.Handle("PUT /api/city", s.requireUser(s.handleCity))
 	}
+	// The MCP endpoint takes an access key, never the login cookie, and only reads.
+	s.mux.Handle("POST /mcp", s.requireKey(s.handleMCP))
+	s.mux.HandleFunc("GET /mcp", handleMCPGet)
 	s.mux.HandleFunc("/api/", func(w http.ResponseWriter, _ *http.Request) {
 		writeError(w, http.StatusNotFound, "not_found")
 	})
