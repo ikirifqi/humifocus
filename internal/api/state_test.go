@@ -50,9 +50,15 @@ func TestStateOfNewUser(t *testing.T) {
 	if err := json.Unmarshal(rec.Body.Bytes(), &raw); err != nil {
 		t.Fatal(err)
 	}
-	for key, want := range map[string]string{"timer": "null", "city": "null", "projects": "[]", "sessions": "[]", "features": `{"prayer":false}`} {
+	for key, want := range map[string]string{"timer": "null", "projects": "[]", "sessions": "[]"} {
 		if string(raw[key]) != want {
 			t.Errorf("%s = %s, want %s", key, raw[key], want)
+		}
+	}
+	// The optional feature leaves no trace while it is off.
+	for _, key := range []string{"features", "city"} {
+		if _, ok := raw[key]; ok {
+			t.Errorf("state has %q while the optional feature is off: %s", key, raw[key])
 		}
 	}
 	got := decodeState(t, rec, http.StatusOK)
@@ -130,7 +136,7 @@ func TestCityNeedsPrayerFeatures(t *testing.T) {
 func TestCity(t *testing.T) {
 	s, st, _ := newTestServer(t, func(d *Deps) { d.EnablePrayerFeatures = true })
 	_, cookie := signedIn(t, s, st)
-	if got := getState(t, s, cookie); !got.Features.Prayer || got.City != nil {
+	if got := getState(t, s, cookie); got.Features == nil || !got.Features.Prayer || got.City != nil {
 		t.Fatalf("state = %+v", got)
 	}
 	for _, city := range []string{"  ", strings.Repeat("a", 101)} {

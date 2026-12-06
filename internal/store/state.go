@@ -18,12 +18,13 @@ const stateHistoryDays = 91
 
 // State is the signed-in user's whole view of the app (contract G).
 type State struct {
-	Version  string          `json:"version"`
-	Now      int64           `json:"now"`
-	Revision int64           `json:"revision"`
-	User     StateUser       `json:"user"`
-	Features StateFeatures   `json:"features"`
-	City     *string         `json:"city"`
+	Version  string    `json:"version"`
+	Now      int64     `json:"now"`
+	Revision int64     `json:"revision"`
+	User     StateUser `json:"user"`
+	// Features and City are only present when an optional feature is on.
+	Features *StateFeatures  `json:"features,omitempty"`
+	City     *string         `json:"city,omitempty"`
 	Timer    *timer.Timer    `json:"timer"`
 	Projects []StateProject  `json:"projects"`
 	Sessions []*StateSession `json:"sessions"`
@@ -236,11 +237,11 @@ func (s *Store) buildState(ctx context.Context, userID string, now int64, defaul
 		Now:      now,
 		Revision: u.Revision,
 		User:     StateUser{ID: u.ID, Email: u.Email, Timezone: zoneName(loc)},
-		Features: StateFeatures(opts),
 		Projects: []StateProject{},
 		Sessions: []*StateSession{},
 	}
 	if opts.Prayer {
+		st.Features = &StateFeatures{Prayer: true}
 		st.City = u.City
 	}
 	if st.Timer, err = s.Timer(ctx, userID); err != nil {

@@ -19,7 +19,7 @@ func TestStateOfNewUser(t *testing.T) {
 	if st.Timer != nil || len(st.Projects) != 0 || len(st.Sessions) != 0 || st.Projects == nil || st.Sessions == nil {
 		t.Fatalf("state = %+v", st)
 	}
-	if st.Now != now || st.User.Timezone != "UTC" || st.Features.Prayer || st.City != nil || st.Revision != 0 {
+	if st.Now != now || st.User.Timezone != "UTC" || st.Features != nil || st.City != nil || st.Revision != 0 {
 		t.Fatalf("state = %+v", st)
 	}
 }
