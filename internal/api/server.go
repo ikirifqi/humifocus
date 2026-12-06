@@ -91,6 +91,9 @@ func (s *Server) routes() {
 	s.mux.Handle("GET /api/release", s.requireUser(s.handleRelease))
 	s.mux.Handle("POST /api/release/check", s.requireUser(s.handleReleaseCheck))
 	s.mux.Handle("POST /api/release/update", s.requireUser(s.handleReleaseUpdate))
+	s.mux.Handle("GET /api/keys", s.requireUser(s.handleListKeys))
+	s.mux.Handle("POST /api/keys", s.requireUser(s.handleCreateKey))
+	s.mux.Handle("DELETE /api/keys/{id}", s.requireUser(s.handleDeleteKey))
 	if s.deps.EnablePrayerFeatures {
 		// Without the flag the pattern is absent and /api/ answers 404.
 		s.mux.Handle("PUT /api/city", s.requireUser(s.handleCity))
