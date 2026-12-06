@@ -52,7 +52,6 @@ HumiFocus is a simple timer for people who constantly switch context, keeping th
 | Every `fetch` in the browser            | `web/src/lib/api.ts`                                                                     |
 | App state, offline cache, timer actions | `web/src/lib/app.svelte.ts`                                                              |
 | Service worker and app updates          | `web/src/service-worker/index.ts`, `web/src/routes/+layout.svelte`                       |
-| Prayer calculation and cities           | `web/src/lib/prayer.ts`                                                                  |
 | JSON for n8n and other tools            | `scripts/fetch_projects.sh`, `scripts/fetch_metrics.sh`                                  |
 | Release check, update, restart in place | `internal/release`, `internal/api/release.go`, `withRestart` in `internal/cli/server.go` |
 | Firebase migration path                 | `scripts/export_firestore.sh`, `internal/importer`, `cli/import.go`                      |
@@ -99,7 +98,6 @@ Binary commands: `humifocus server|worker|all`, `user add|list|passwd|remove`, `
 - **The rollover runs first** on every state read and every timer or project write, and in the worker, so a timer past its midnight is never seen or extended.
 - **The SPA stays a static build.** `ssr = false` in `web/src/routes/+layout.ts`; `adapter-static` with `fallback: 'index.html'`; no `+page.server.ts`, `+server.ts`, `hooks.server.ts` or private env. SvelteKit config lives in `web/vite.config.ts`; there is no `svelte.config.js`.
 - **`web/src/lib/api.ts` is the only `fetch` caller** in the app. Every answer that carries a State replaces the client's mirror whole.
-- **Prayer features stay behind `--enable-prayer-features`.** Without it the route and the UI do not exist. There is no timetable import.
 - **No HTTPS in the binary**, no Dockerfile, no health endpoint, no sign-up or email reset.
 
 ## Cross-file contracts
@@ -114,7 +112,7 @@ These must change together; only some are checked by tests.
 | A route, body or answer in `internal/api`                                                                   | `web/src/lib/api.ts`, and `scripts/humifocus.sh`/`fetch_*.sh` if they call it                                                     |
 | `/api/login`, `/api/logout`, `/api/state`, `/api/sessions`                                                  | `scripts/humifocus.sh`, `scripts/fetch_metrics.sh`, `scripts/smoke.sh`                                                            |
 | A flag or environment variable in `internal/config`                                                         | The README's command table                                                                                                        |
-| Validation rules in `internal/api` (names, colors, notes, city)                                             | The copy in `internal/importer` (`File.Validate`)                                                                                 |
+| Validation rules in `internal/api` (names, colors, notes and the rest)                                      | The copy in `internal/importer` (`File.Validate`)                                                                                 |
 | The import file shape                                                                                       | `scripts/export_firestore.sh` and its test                                                                                        |
 | Release file names in the `Makefile` `dist` target                                                          | `.github/workflows/release.yml` (also the DevRepo path), `internal/release`, `scripts/smoke.sh` callers, the README install table |
 

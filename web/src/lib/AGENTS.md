@@ -1,6 +1,6 @@
 # web/src/lib
 
-App state, the API client, domain logic, and UI components. Imported as `#lib/<file>.js` (the `imports` map in `web/package.json`). `prayer.ts` and `format.ts` stay free of Svelte and of the API, so they remain plain domain code.
+App state, the API client, domain logic, and UI components. Imported as `#lib/<file>.js` (the `imports` map in `web/package.json`). `format.ts` stays free of Svelte and of the API, so it remains plain domain code.
 
 ## Files
 
@@ -9,7 +9,6 @@ App state, the API client, domain logic, and UI components. Imported as `#lib/<f
 | `app.svelte.ts`    | The `app` singleton: mirrored server state, live sync, offline cache, timer actions      |
 | `api.ts`           | The only `fetch` caller; the `State` types; every route as a function returning `Result` |
 | `format.ts`        | Duration and clock formatting, `startOfDay` / `endOfDay`                                 |
-| `prayer.ts`        | Built-in `CITIES`, prayer time math, `findPlace`, `nearestCity`                          |
 | `click-outside.ts` | `{@attach clickOutside(fn)}` closes popovers on outside press or Escape                  |
 | `components/`      | Popovers and dialogs used by the home page, plus the `SignIn` screen                     |
 
@@ -42,7 +41,7 @@ App state, the API client, domain logic, and UI components. Imported as `#lib/<f
 ## Components
 
 - Scoped `<style>` per component using the CSS variables from `src/app.css` (`--bg`, `--fg2`, `--accent`, `--mono`, ...). No CSS framework; do not hardcode colors outside `PALETTE`.
-- Popovers keep their own `open` state and close through `clickOutside`. `PrayerDialog` is a native `<dialog>` driven by a bindable `open` prop, rendered only when `app.features.prayer` is true.
+- Popovers keep their own `open` state and close through `clickOutside`.
 - Components read and call `app` directly; there are no stores or context.
 
 ## Anti-patterns

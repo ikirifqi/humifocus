@@ -22,7 +22,6 @@ HumiFocus is one program you run yourself. It serves the app, keeps the timer, a
 - **Synced across devices.** The timer lives on the server, so a change on one device shows on the others within about a second, without a reload. A session is timed exactly even with no tab open, and a timer left running overnight is closed at your midnight by the server itself.
 - **Safe with stale devices.** A timer change only applies while the server's timer is still the one the device shows. A phone that wakes up behind cannot undo what another device did; it catches up instead.
 - **Installable app.** Add it to your home screen or dock. Once loaded online, it opens without a connection and shows the last day it saw. Starting, switching, pausing, notes and project changes need a connection, so they are disabled offline. A new release is picked up by itself the next time the app comes to the front.
-- **Prayer timetable**, off by default. With `--enable-prayer-features`, the app shows the next prayer and a monthly timetable, calculated for seven built-in cities.
 - **Light and dark themes.**
 
 ## Screenshots
@@ -31,9 +30,9 @@ HumiFocus is one program you run yourself. It serves the app, keeps the timer, a
 | ---------------------------------------------------------------------------- | ------------------------------------------------------------- |
 | ![Project picker with today's time per project](docs/screenshots/picker.png) | ![Notes added during the session](docs/screenshots/notes.png) |
 
-| Analytics                                                                               | Prayer timetable (with `--enable-prayer-features`)       |
-| --------------------------------------------------------------------------------------- | -------------------------------------------------------- |
-| ![Analytics with totals, time per project, and history](docs/screenshots/analytics.png) | ![Monthly prayer timetable](docs/screenshots/prayer.png) |
+| Analytics                                                                               |
+| --------------------------------------------------------------------------------------- |
+| ![Analytics with totals, time per project, and history](docs/screenshots/analytics.png) |
 
 ## Install
 
@@ -119,17 +118,16 @@ humifocus version [--json]
 
 Every flag has an environment variable:
 
-| Flag                       | Environment                        | Default                                               | Used by             |
-| -------------------------- | ---------------------------------- | ----------------------------------------------------- | ------------------- |
-| `--db`                     | `HUMIFOCUS_DB`                     | `humifocus.db`                                        | all but `version`   |
-| `--addr`                   | `HUMIFOCUS_ADDR`                   | `127.0.0.1:8080`                                      | server, all         |
-| `--timezone`               | `HUMIFOCUS_TIMEZONE`               | `time.Local` (so `TZ` works; UTC in a bare container) | server, worker, all |
-| `--enable-prayer-features` | `HUMIFOCUS_ENABLE_PRAYER_FEATURES` | false                                                 | server, all         |
-| `--secure-cookies`         | `HUMIFOCUS_SECURE_COOKIES`         | false                                                 | server, all         |
-| `--trust-proxy-headers`    | `HUMIFOCUS_TRUST_PROXY_HEADERS`    | false                                                 | server, all         |
-| `--log-level`              | `HUMIFOCUS_LOG_LEVEL`              | `info`                                                | all                 |
-| (none)                     | `HUMIFOCUS_DEVREPO_READ_KEY`       | empty: updating from the app is disabled              | server, all         |
-| (none)                     | `HUMIFOCUS_RELEASE_URL`            | `https://package.devrepo.my.id/shinobi/humifocus`     | server, all         |
+| Flag                    | Environment                     | Default                                               | Used by             |
+| ----------------------- | ------------------------------- | ----------------------------------------------------- | ------------------- |
+| `--db`                  | `HUMIFOCUS_DB`                  | `humifocus.db`                                        | all but `version`   |
+| `--addr`                | `HUMIFOCUS_ADDR`                | `127.0.0.1:8080`                                      | server, all         |
+| `--timezone`            | `HUMIFOCUS_TIMEZONE`            | `time.Local` (so `TZ` works; UTC in a bare container) | server, worker, all |
+| `--secure-cookies`      | `HUMIFOCUS_SECURE_COOKIES`      | false                                                 | server, all         |
+| `--trust-proxy-headers` | `HUMIFOCUS_TRUST_PROXY_HEADERS` | false                                                 | server, all         |
+| `--log-level`           | `HUMIFOCUS_LOG_LEVEL`           | `info`                                                | all                 |
+| (none)                  | `HUMIFOCUS_DEVREPO_READ_KEY`    | empty: updating from the app is disabled              | server, all         |
+| (none)                  | `HUMIFOCUS_RELEASE_URL`         | `https://package.devrepo.my.id/shinobi/humifocus`     | server, all         |
 
 - A flag wins over its environment variable. Boolean variables take `true` or `false` (also `1` and `0`).
 - `HUMIFOCUS_DEVREPO_READ_KEY` and `HUMIFOCUS_RELEASE_URL` have no flag, so the key never shows in the process list or in `-h`. See [Updating](#updating).
@@ -202,12 +200,6 @@ Add `--trust-proxy-headers` only when the proxy is yours: the login throttle the
 
 The proxy must not buffer `/api/events`, a Server-Sent Events stream. HumiFocus sends `X-Accel-Buffering: no`, which nginx honours.
 
-## Prayer features
-
-Prayer features are off by default: the button, the dialog and the `PUT /api/city` route do not exist. Start the server with `--enable-prayer-features` (or `HUMIFOCUS_ENABLE_PRAYER_FEATURES=true`) to turn them on.
-
-Times are calculated in the app for the built-in cities, each with its regional method: Jakarta (Kemenag), Kuala Lumpur (JAKIM), Dubai, Cairo (Egyptian GAS), Istanbul (Diyanet), London (MWL) and New York (ISNA). Jakarta is the default; the chosen city is saved to your account. Importing official timetables is out of scope.
-
 ## Fetch projects and metrics
 
 Two scripts print your data as JSON, so tools such as n8n can read it. They sign in with a HumiFocus login, so they only see that account's data, and they sign out again when they finish. They need `curl` and `jq`, and `scripts/humifocus.sh` next to them. `HUMIFOCUS_URL` is the address of your server.
@@ -261,7 +253,7 @@ Earlier versions of HumiFocus ran on Firebase. That code is kept on the [`fireba
    humifocus import --email you@example.com --file export.json
    ```
 
-The import keeps project ids, so `fetch_metrics.sh` calls keep working, along with project colors, creation order, every session and its notes, and your prayer city. It runs in one transaction and refuses an account that already has projects or sessions; `--replace` deletes those first.
+The import keeps project ids, so `fetch_metrics.sh` calls keep working, along with project colors, creation order, and every session and its notes. It runs in one transaction and refuses an account that already has projects or sessions; `--replace` deletes those first.
 
 ## Development
 
