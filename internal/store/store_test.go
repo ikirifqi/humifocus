@@ -41,10 +41,21 @@ func schema(t *testing.T, s *Store) string {
 	return out
 }
 
+// latestVersion is the schema version of a fully migrated database.
+func latestVersion(t *testing.T) int {
+	t.Helper()
+	migrations, err := loadMigrations()
+	if err != nil {
+		t.Fatal(err)
+	}
+	return len(migrations)
+}
+
 func TestOpenMigratesFreshFileOnce(t *testing.T) {
 	s, path := openTemp(t)
-	if got := pragmaInt(t, s, "user_version"); got != 1 {
-		t.Fatalf("user_version = %d, want 1", got)
+	latest := latestVersion(t)
+	if got := pragmaInt(t, s, "user_version"); got != latest {
+		t.Fatalf("user_version = %d, want %d", got, latest)
 	}
 	before := schema(t, s)
 	if err := s.Close(); err != nil {
@@ -56,8 +67,8 @@ func TestOpenMigratesFreshFileOnce(t *testing.T) {
 		t.Fatalf("reopen: %v", err)
 	}
 	t.Cleanup(func() { _ = again.Close() })
-	if got := pragmaInt(t, again, "user_version"); got != 1 {
-		t.Fatalf("user_version after reopen = %d, want 1", got)
+	if got := pragmaInt(t, again, "user_version"); got != latest {
+		t.Fatalf("user_version after reopen = %d, want %d", got, latest)
 	}
 	if after := schema(t, again); after != before {
 		t.Fatalf("schema changed on reopen:\nbefore %s\nafter  %s", before, after)
@@ -114,8 +125,8 @@ func TestOpenRacingOnFreshFile(t *testing.T) {
 		}
 		t.Cleanup(func() { _ = stores[i].Close() })
 	}
-	if got := pragmaInt(t, stores[0], "user_version"); got != 1 {
-		t.Fatalf("user_version = %d, want 1", got)
+	if got, want := pragmaInt(t, stores[0], "user_version"), latestVersion(t); got != want {
+		t.Fatalf("user_version = %d, want %d", got, want)
 	}
 	var tables int
 	err := stores[1].db.QueryRowContext(t.Context(),
@@ -123,7 +134,7 @@ func TestOpenRacingOnFreshFile(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if tables != 5 {
-		t.Fatalf("tables = %d, want 5", tables)
+	if tables != 6 {
+		t.Fatalf("tables = %d, want 6", tables)
 	}
 }
