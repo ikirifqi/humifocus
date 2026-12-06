@@ -262,3 +262,28 @@ func TestReleaseSettingsAreNotInTheUsage(t *testing.T) {
 		t.Errorf("usage lost the regular flags:\n%s", usage.String())
 	}
 }
+
+func TestHiddenFlagsWorkButStayOutOfTheUsage(t *testing.T) {
+	var usage strings.Builder
+	fs := flag.NewFlagSet("all", flag.ContinueOnError)
+	fs.SetOutput(&usage)
+	Register(fs)
+	fs.Bool("extra", false, "registered after the config flags")
+	if err := fs.Parse([]string{"-h"}); !errors.Is(err, flag.ErrHelp) {
+		t.Fatalf("parse -h = %v, want flag.ErrHelp", err)
+	}
+	out := strings.ToLower(usage.String())
+	if strings.Contains(out, "prayer") {
+		t.Errorf("usage names a hidden flag:\n%s", usage.String())
+	}
+	for _, want := range []string{"-addr", "-db", "-extra", "default \"127.0.0.1:8080\""} {
+		if !strings.Contains(usage.String(), want) {
+			t.Errorf("usage lacks %q:\n%s", want, usage.String())
+		}
+	}
+
+	c, err := resolve(t, []string{"--enable-prayer-features"}, []string{})
+	if err != nil || !c.EnablePrayerFeatures {
+		t.Errorf("hidden flag: err = %v, enabled = %v", err, c != nil && c.EnablePrayerFeatures)
+	}
+}

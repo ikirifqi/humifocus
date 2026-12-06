@@ -74,13 +74,17 @@ type entry struct {
 	defBool bool
 	// envOnly entries have no flag, so a secret never reaches the argv.
 	envOnly bool
+	// hidden flags are accepted but left out of the usage text.
+	hidden bool
 }
 
 var allFlags = []*entry{
 	{group: GroupDB, name: "db", env: "HUMIFOCUS_DB", defStr: "humifocus.db"},
 	{group: GroupAddr, name: "addr", env: "HUMIFOCUS_ADDR", defStr: "127.0.0.1:8080"},
 	{group: GroupTimezone, name: "timezone", env: "HUMIFOCUS_TIMEZONE", defStr: ""}, // "" means time.Local
-	{group: GroupPrayer, name: "enable-prayer-features", env: "HUMIFOCUS_ENABLE_PRAYER_FEATURES", isBool: true, defBool: false},
+	// The prayer features are deliberately undocumented: the switch works as a
+	// flag or through its variable, but no help text, doc or log names it.
+	{group: GroupPrayer, name: "enable-prayer-features", env: "HUMIFOCUS_ENABLE_PRAYER_FEATURES", isBool: true, defBool: false, hidden: true},
 	{group: GroupSecure, name: "secure-cookies", env: "HUMIFOCUS_SECURE_COOKIES", isBool: true, defBool: false},
 	{group: GroupProxy, name: "trust-proxy-headers", env: "HUMIFOCUS_TRUST_PROXY_HEADERS", isBool: true, defBool: false},
 	{group: GroupLogLevel, name: "log-level", env: "HUMIFOCUS_LOG_LEVEL", defStr: "info"},
@@ -90,9 +94,11 @@ var allFlags = []*entry{
 
 // Register defines the flags of the given groups on fs and returns a Set
 // whose Parse resolves them. With no groups, every flag is registered.
-// Environment-only settings join the Set but get no flag.
+// Environment-only settings join the Set but get no flag, and hidden flags
+// are left out of fs's usage text.
 func Register(fs *flag.FlagSet, groups ...string) *Set {
 	var entries []*entry
+	hidden := make(map[string]bool)
 	for _, e := range allFlags {
 		if !wanted(e.group, groups) {
 			continue
@@ -106,8 +112,34 @@ func Register(fs *flag.FlagSet, groups ...string) *Set {
 		default:
 			fs.String(e.name, e.defStr, usageOf(e))
 		}
+		if e.hidden {
+			hidden[e.name] = true
+		}
+	}
+	if len(hidden) > 0 {
+		fs.Usage = func() { printUsage(fs, hidden) }
 	}
 	return &Set{fs: fs, flags: entries}
+}
+
+// printUsage is the flag package's default usage without the hidden flags.
+// Flags added to fs after Register are listed too, as they are read here.
+func printUsage(fs *flag.FlagSet, hidden map[string]bool) {
+	visible := flag.NewFlagSet(fs.Name(), flag.ContinueOnError)
+	visible.SetOutput(fs.Output())
+	fs.VisitAll(func(f *flag.Flag) {
+		if hidden[f.Name] {
+			return
+		}
+		visible.Var(f.Value, f.Name, f.Usage)
+		visible.Lookup(f.Name).DefValue = f.DefValue
+	})
+	if fs.Name() == "" {
+		_, _ = fmt.Fprintf(fs.Output(), "Usage:\n")
+	} else {
+		_, _ = fmt.Fprintf(fs.Output(), "Usage of %s:\n", fs.Name())
+	}
+	visible.PrintDefaults()
 }
 
 func wanted(group string, groups []string) bool {
