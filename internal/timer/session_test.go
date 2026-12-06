@@ -41,7 +41,8 @@ func TestSessionOf(t *testing.T) {
 			got, ok := SessionOf(input, tc.now, loc)
 			var want *Session
 			if tc.wantTotal != 0 {
-				want = &Session{Start: start, End: tc.wantEnd, TotalMs: tc.wantTotal, ProjectID: "work", Notes: notes}
+				want = &Session{Start: start, End: tc.wantEnd, TotalMs: tc.wantTotal, ProjectID: "work",
+					Notes: []Note{{At: start + 100, Text: "Checkpoint", DurationMs: tc.wantTotal}}}
 			}
 			if ok != (want != nil) || !reflect.DeepEqual(got, want) {
 				t.Errorf("SessionOf = (%+v, %t), want (%+v, %t)", got, ok, want, want != nil)

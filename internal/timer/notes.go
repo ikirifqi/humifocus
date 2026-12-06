@@ -10,7 +10,9 @@ const maxNotes = 1000
 // ErrTooManyNotes indicates that adding a note would exceed the timer's limit.
 var ErrTooManyNotes = errors.New("timer already has 1000 notes")
 
-// AddNote uses a strictly increasing timestamp even when the clock repeats or moves backward.
+// AddNote uses a strictly increasing timestamp even when the clock repeats or
+// moves backward, and records the counted time so far, never less than the
+// previous note's.
 func AddNote(timer *Timer, text string, now int64) (*Timer, error) {
 	if timer == nil {
 		return nil, nil
@@ -20,13 +22,15 @@ func AddNote(timer *Timer, text string, now int64) (*Timer, error) {
 		return timer, ErrTooManyNotes
 	}
 	at := now
+	elapsed := Counted(timer, now)
 	if n != 0 {
 		at = max(at, timer.Notes[n-1].At+1)
+		elapsed = max(elapsed, timer.Notes[n-1].ElapsedMs)
 	}
 	next := *timer
 	next.Notes = make([]Note, n+1)
 	copy(next.Notes, timer.Notes)
-	next.Notes[n] = Note{At: at, Text: text}
+	next.Notes[n] = Note{At: at, Text: text, ElapsedMs: elapsed}
 	return &next, nil
 }
 

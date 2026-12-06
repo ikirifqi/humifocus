@@ -6,10 +6,18 @@ import (
 	"time"
 )
 
-// Note is a timestamped entry made during a timer.
+// Note is a timestamped entry made during a timer. A note is the active
+// context from when it was written until the next note, or the end of its
+// session for the last one; both are measured in counted time, so a pause
+// never lengthens a note.
 type Note struct {
 	At   int64  `json:"at"`
 	Text string `json:"text"`
+	// ElapsedMs is the session's counted time when the note was written.
+	ElapsedMs int64 `json:"elapsedMs"`
+	// DurationMs is the counted time the note accounts for. It is derived,
+	// never stored: see Durations.
+	DurationMs int64 `json:"durationMs"`
 }
 
 // Timer holds the current project and its accumulated timing state.
@@ -43,6 +51,17 @@ func DayEnd(t int64, loc *time.Location) int64 {
 	return time.Date(year, month, day+1, 0, 0, 0, 0, loc).UnixMilli()
 }
 
+// Counted is the time a timer has counted by now, pauses left out.
+func Counted(timer *Timer, now int64) int64 {
+	if timer == nil {
+		return 0
+	}
+	if timer.Paused {
+		return timer.Acc
+	}
+	return timer.Acc + max(0, now-timer.ResumedAt)
+}
+
 // SessionOf snapshots a timer, excluding anything shorter than one second.
 func SessionOf(timer *Timer, now int64, loc *time.Location) (*Session, bool) {
 	if timer == nil {
@@ -50,15 +69,13 @@ func SessionOf(timer *Timer, now int64, loc *time.Location) (*Session, bool) {
 	}
 	start := timer.StartedAt
 	end := min(max(now, start), DayEnd(start, loc))
-	total := timer.Acc
-	if !timer.Paused {
-		total += max(0, end-timer.ResumedAt)
-	}
-	total = min(total, end-start)
+	total := min(Counted(timer, end), end-start)
 	if total < 1000 {
 		return nil, false
 	}
-	return &Session{Start: start, End: end, TotalMs: total, ProjectID: timer.ProjectID, Notes: slices.Clone(timer.Notes)}, true
+	notes := slices.Clone(timer.Notes)
+	Durations(notes, total)
+	return &Session{Start: start, End: end, TotalMs: total, ProjectID: timer.ProjectID, Notes: notes}, true
 }
 
 // Expired reports whether the timer has reached midnight of its start day.

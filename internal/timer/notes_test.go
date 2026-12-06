@@ -12,12 +12,12 @@ func TestAddNote(t *testing.T) {
 		now  []int64
 		want []Note
 	}{
-		{"same now gets At and At plus 1", []int64{2000, 2000}, []Note{{At: 2000, Text: "A"}, {At: 2001, Text: "B"}}},
-		{"backward clock keeps increasing", []int64{2000, 1000}, []Note{{At: 2000, Text: "A"}, {At: 2001, Text: "B"}}},
-		{"later now is kept", []int64{2000, 3000}, []Note{{At: 2000, Text: "A"}, {At: 3000, Text: "B"}}},
+		{"same now gets At and At plus 1", []int64{2000, 2000}, []Note{{At: 2000, Text: "A", ElapsedMs: 1000}, {At: 2001, Text: "B", ElapsedMs: 1000}}},
+		{"backward clock keeps increasing", []int64{2000, 1000}, []Note{{At: 2000, Text: "A", ElapsedMs: 1000}, {At: 2001, Text: "B", ElapsedMs: 1000}}},
+		{"later now is kept", []int64{2000, 3000}, []Note{{At: 2000, Text: "A", ElapsedMs: 1000}, {At: 3000, Text: "B", ElapsedMs: 2000}}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			current := &Timer{Notes: make([]Note, 0, 2)}
+			current := &Timer{StartedAt: 1000, ResumedAt: 1000, Notes: make([]Note, 0, 2)}
 			for i, now := range tc.now {
 				before := slices.Clone(current.Notes)
 				next, err := AddNote(current, tc.want[i].Text, now)
@@ -34,7 +34,7 @@ func TestAddNote(t *testing.T) {
 }
 
 func TestAddNoteLimit(t *testing.T) {
-	input := &Timer{Notes: make([]Note, 999)}
+	input := &Timer{Paused: true, Notes: make([]Note, 999)}
 	for i := range input.Notes {
 		input.Notes[i] = Note{At: int64(i), Text: "Existing"}
 	}

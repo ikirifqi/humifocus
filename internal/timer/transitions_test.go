@@ -46,7 +46,7 @@ func TestStart(t *testing.T) {
 		{"first start", nil, "new", start, nil, true},
 		{"already running project", running, "old", start + 1000, nil, false},
 		{"switch discards subsecond timer", running, "new", start + 999, nil, true},
-		{"switch closes at user midnight", running, "new", nextMorning, &Session{Start: start, End: midnight, TotalMs: 600000, ProjectID: "old", Notes: running.Notes}, true},
+		{"switch closes at user midnight", running, "new", nextMorning, &Session{Start: start, End: midnight, TotalMs: 600000, ProjectID: "old", Notes: []Note{{At: start + 1, Text: "Keep", DurationMs: 600000}}}, true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			got, closed, changed := Start(tc.timer, tc.project, tc.now, loc)
