@@ -2,6 +2,7 @@
 	import { onMount } from 'svelte';
 	import { resolve } from '$app/paths';
 	import { app, type Release, type ReleaseCheck, type Result } from '#lib/app.svelte.js';
+	import AccessKeys from '#lib/components/AccessKeys.svelte';
 
 	let release = $state<Release | null>(null);
 	let check = $state<ReleaseCheck | null>(null);
@@ -158,6 +159,8 @@
 			<p class="error" role="alert">{error}</p>
 		{/if}
 	</section>
+
+	<AccessKeys />
 </div>
 
 <style>

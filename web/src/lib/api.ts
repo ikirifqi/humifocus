@@ -67,6 +67,14 @@ export interface Release {
 	last_check: ReleaseCheck | null;
 }
 
+/** A credential an MCP client uses to read this account. The secret is only shown at creation. */
+export interface AccessKey {
+	id: string;
+	name: string;
+	createdAt: number;
+	lastUsedAt: number | null;
+}
+
 export type Result<T = State> =
 	| { kind: 'ok'; data: T }
 	| { kind: 'stale'; state: State }
@@ -135,3 +143,7 @@ export const getRelease = () => request<Release>('/release');
 export const checkRelease = () => request<ReleaseCheck>('/release/check', 'POST');
 export const updateRelease = () =>
 	request<{ version: string; restarting: boolean }>('/release/update', 'POST');
+export const listKeys = () => request<{ keys: AccessKey[] }>('/keys');
+export const createKey = (name: string) =>
+	request<{ key: AccessKey; secret: string }>('/keys', 'POST', { name });
+export const deleteKey = (id: string) => request<void>(`/keys/${encodeURIComponent(id)}`, 'DELETE');

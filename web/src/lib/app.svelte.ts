@@ -3,7 +3,7 @@ import { MediaQuery } from 'svelte/reactivity';
 import * as api from '#lib/api.js';
 import type { Note, Project, Release, Result, Session, State, Timer } from '#lib/api.js';
 
-export type { Note, Project, Release, ReleaseCheck, Result, Session } from '#lib/api.js';
+export type { AccessKey, Note, Project, Release, ReleaseCheck, Result, Session } from '#lib/api.js';
 
 export const PALETTE = [
 	'#4f7fd9',
@@ -267,8 +267,8 @@ class App {
 		}
 	}
 
-	/** A release call's answer; a 401 signs the device out like any other. */
-	async #release<T>(call: Promise<Result<T>>) {
+	/** A settings call's answer; a 401 signs the device out like any other. */
+	async #settings<T>(call: Promise<Result<T>>) {
 		const auth = this.#auth;
 		const result = await call;
 		if (auth === this.#auth && result.kind === 'unauthorized') this.#clear();
@@ -277,17 +277,17 @@ class App {
 
 	/** The server's version, platform and last update check. */
 	getRelease() {
-		return this.#release(api.getRelease());
+		return this.#settings(api.getRelease());
 	}
 
 	/** Ask the server to check the registry for a newer release. */
 	checkRelease() {
-		return this.#release(api.checkRelease());
+		return this.#settings(api.checkRelease());
 	}
 
 	/** Ask the server to install the newer release; it restarts once the answer is sent. */
 	updateRelease() {
-		return this.#release(api.updateRelease());
+		return this.#settings(api.updateRelease());
 	}
 
 	/**
@@ -299,7 +299,7 @@ class App {
 		const deadline = Date.now() + RESTART_WAIT_MS;
 		while (Date.now() < deadline) {
 			await sleep(1000);
-			const result = await this.#release(api.getRelease());
+			const result = await this.#settings(api.getRelease());
 			if (result.kind === 'unauthorized') return null;
 			if (result.kind !== 'ok' || result.data.version !== version) continue;
 			this.#closeStream();
@@ -312,6 +312,21 @@ class App {
 			return result.data;
 		}
 		return null;
+	}
+
+	/** The access keys MCP clients use to read this account. */
+	listKeys() {
+		return this.#settings(api.listKeys());
+	}
+
+	/** Make a key; the answer carries its secret, which is never shown again. */
+	createKey(name: string) {
+		return this.#settings(api.createKey(name));
+	}
+
+	/** Revoke a key; clients using it are refused from then on. */
+	deleteKey(id: string) {
+		return this.#settings(api.deleteKey(id));
 	}
 
 	toggleTheme() {
