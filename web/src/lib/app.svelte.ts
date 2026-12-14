@@ -34,13 +34,17 @@ export function totalsByProject(sessions: Session[]) {
 
 /**
  * The notes of a session that has counted `total` so far, each with the counted time it accounts
- * for: up to the next note, and up to `total` for the last. Mirrors `timer.Durations` on the
- * server, so the running timer's last note can grow between server answers.
+ * for: up to the next note, and up to `total` for the last; the first one from the session's
+ * start. Mirrors `timer.Durations` on the server, so the running timer's last note can grow
+ * between server answers.
  */
 export function withDurations(notes: Note[], total: number): Note[] {
 	return notes.map((n, i) => ({
 		...n,
-		durationMs: Math.max(0, (notes[i + 1]?.elapsedMs ?? Math.max(total, n.elapsedMs)) - n.elapsedMs)
+		durationMs: Math.max(
+			0,
+			(notes[i + 1]?.elapsedMs ?? Math.max(total, n.elapsedMs)) - (i === 0 ? 0 : n.elapsedMs)
+		)
 	}));
 }
 

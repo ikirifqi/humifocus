@@ -270,9 +270,10 @@ func TestFetchMetricsSumsTheDay(t *testing.T) {
 	}
 	wantKeys(t, notes[0], "at", "text", "durationMs")
 	wantAt := time.Unix(noteAt/1000, 0).UTC().Format("2006-01-02T15:04:05Z")
-	// The note is 15 minutes into a one-hour session, so it runs for the other 45.
-	if raw(t, notes[0], "at") != `"`+wantAt+`"` || raw(t, notes[0], "text") != `"first note"` || raw(t, notes[0], "durationMs") != "2700000" {
-		t.Fatalf("note = %v, want at=%q text=%q durationMs=2700000", notes[0], wantAt, "first note")
+	// The note is 15 minutes into a one-hour session; as its first note it
+	// counts from the session's start, so it covers the whole hour.
+	if raw(t, notes[0], "at") != `"`+wantAt+`"` || raw(t, notes[0], "text") != `"first note"` || raw(t, notes[0], "durationMs") != "3600000" {
+		t.Fatalf("note = %v, want at=%q text=%q durationMs=3600000", notes[0], wantAt, "first note")
 	}
 	wantLoginsEmpty(t, server)
 }

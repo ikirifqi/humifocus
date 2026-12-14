@@ -8,8 +8,8 @@ import (
 
 // Note is a timestamped entry made during a timer. A note is the active
 // context from when it was written until the next note, or the end of its
-// session for the last one; both are measured in counted time, so a pause
-// never lengthens a note.
+// session for the last one, and the first note also from the session's
+// start; all measured in counted time, so a pause never lengthens a note.
 type Note struct {
 	At   int64  `json:"at"`
 	Text string `json:"text"`

@@ -247,8 +247,8 @@ func TestMCPDailyMetrics(t *testing.T) {
 		t.Fatalf("2026-11-30 = %+v", day)
 	}
 	notes := day.Sessions[0].Notes
-	if notes[0].DurationMs != (29*60+55)*1000 || notes[1].DurationMs != 30*60*1000 || notes[0].Text != "write the outline" {
-		t.Fatalf("notes = %+v, want 29m55s and 30m", notes)
+	if notes[0].DurationMs != 30*60*1000 || notes[1].DurationMs != 30*60*1000 || notes[0].Text != "write the outline" {
+		t.Fatalf("notes = %+v, want 30m (from the session start) and 30m", notes)
 	}
 	if today := m.Days[6]; len(today.Sessions) != 1 || !today.Sessions[0].Live || today.TotalMs != 10*60*1000 {
 		t.Fatalf("today = %+v, want the running session live at 10 minutes", today)

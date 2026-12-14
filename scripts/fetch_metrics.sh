@@ -6,7 +6,8 @@
 #
 # DAY is `today`, `yesterday`, or YYYY-MM-DD, in the timezone of the TZ environment variable.
 # A running session counts up to the moment of the request, as the server times it. Each note
-# carries durationMs, the counted time from it to the next note or to the end of its session.
+# carries durationMs, the counted time from it (from the session's start for the first note) to
+# the next note or to the end of its session.
 
 set -eu
 

@@ -135,8 +135,8 @@ func TestLegacyNotesGetDurations(t *testing.T) {
 		t.Fatal(err)
 	}
 	notes := got[0].Notes
-	if notes[0].DurationMs != 1_795_000 || notes[1].DurationMs != 1_800_000 {
-		t.Fatalf("notes = %+v, want 29m55s then 30m", notes)
+	if notes[0].DurationMs != 1_800_000 || notes[1].DurationMs != 1_800_000 {
+		t.Fatalf("notes = %+v, want 30m from the session start, then 30m", notes)
 	}
 }
 
