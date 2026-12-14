@@ -36,6 +36,25 @@ export interface Timer {
 	notes: Note[];
 }
 
+export interface ChecklistItem {
+	id: string;
+	text: string;
+	done: boolean;
+}
+
+export interface Checklist {
+	id: string;
+	name: string;
+	items: ChecklistItem[];
+}
+
+/** Today's checklists, for the server's date in the user's zone. */
+export interface Plan {
+	/** YYYY-MM-DD. */
+	day: string;
+	checklists: Checklist[];
+}
+
 export interface State {
 	version: string;
 	now: number;
@@ -47,6 +66,7 @@ export interface State {
 	timer: Timer | null;
 	projects: Project[];
 	sessions: Session[];
+	plan: Plan;
 }
 
 /** The last registry check since the server started. */
@@ -138,6 +158,20 @@ export const deleteProject = (id: string) =>
 	request<State>(`/projects/${encodeURIComponent(id)}`, 'DELETE');
 export const getSessions = (from: number, to: number) =>
 	request<{ sessions: Session[] }>(`/sessions?from=${from}&to=${to}`);
+export const createChecklist = (name: string) =>
+	request<State>('/plan/checklists', 'POST', { name });
+export const renameChecklist = (id: string, name: string) =>
+	request<State>(`/plan/checklists/${encodeURIComponent(id)}`, 'PUT', { name });
+export const deleteChecklist = (id: string) =>
+	request<State>(`/plan/checklists/${encodeURIComponent(id)}`, 'DELETE');
+export const addItem = (checklistId: string, text: string) =>
+	request<State>(`/plan/checklists/${encodeURIComponent(checklistId)}/items`, 'POST', { text });
+export const editItem = (id: string, text: string) =>
+	request<State>(`/plan/items/${encodeURIComponent(id)}`, 'PUT', { text });
+export const deleteItem = (id: string) =>
+	request<State>(`/plan/items/${encodeURIComponent(id)}`, 'DELETE');
+export const tickItem = (id: string, done: boolean, seen: Seen) =>
+	request<State>(`/plan/items/${encodeURIComponent(id)}/tick`, 'POST', { done, seen });
 export const putCity = (city: string) => request<State>('/city', 'PUT', { city });
 export const getRelease = () => request<Release>('/release');
 export const checkRelease = () => request<ReleaseCheck>('/release/check', 'POST');

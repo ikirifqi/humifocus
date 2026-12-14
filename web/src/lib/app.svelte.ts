@@ -1,9 +1,21 @@
 import { browser } from '$app/env';
 import { MediaQuery } from 'svelte/reactivity';
 import * as api from '#lib/api.js';
-import type { Note, Project, Release, Result, Session, State, Timer } from '#lib/api.js';
+import type { Note, Plan, Project, Release, Result, Session, State, Timer } from '#lib/api.js';
+import { startOfDay } from '#lib/format.js';
 
-export type { AccessKey, Note, Project, Release, ReleaseCheck, Result, Session } from '#lib/api.js';
+export type {
+	AccessKey,
+	Checklist,
+	ChecklistItem,
+	Note,
+	Plan,
+	Project,
+	Release,
+	ReleaseCheck,
+	Result,
+	Session
+} from '#lib/api.js';
 
 export const PALETTE = [
 	'#4f7fd9',
@@ -71,6 +83,8 @@ class App {
 	sessions = $state.raw<Session[]>([]);
 	timer = $state.raw<Timer | null>(null);
 	features = $state.raw<NonNullable<State['features']>>({ prayer: false });
+	/** Today's checklists; ticking an item during a session also notes it. */
+	plan = $state.raw<Plan | null>(null);
 	/** Project chosen while no timer runs, kept on this device until `start`. */
 	selected = $state<string | null>(null);
 	/** Prayer city; `null` uses the default. */
@@ -150,7 +164,12 @@ class App {
 		});
 		setInterval(() => {
 			const t = Date.now() + this.#offset;
-			if ((this.timer && !this.timer.paused) || t - this.now >= 15000) this.now = t;
+			if ((this.timer && !this.timer.paused) || t - this.now >= 15000) {
+				// A new day has a new plan, which no change event announces.
+				const newDay = startOfDay(t) !== startOfDay(this.now);
+				this.now = t;
+				if (newDay && this.user && this.online) void this.#refresh(false);
+			}
 		}, 250);
 	}
 
@@ -166,6 +185,7 @@ class App {
 		this.timer = state.timer;
 		this.projects = state.projects;
 		this.sessions = state.sessions;
+		this.plan = state.plan ?? null;
 		this.#revision = state.revision;
 		const savedAt = Date.now();
 		this.#offset = state.now - savedAt;
@@ -198,6 +218,7 @@ class App {
 		this.timer = null;
 		this.projects = [];
 		this.sessions = [];
+		this.plan = null;
 		this.selected = null;
 		this.#revision = -1;
 		this.#offset = 0;
@@ -391,6 +412,44 @@ class App {
 
 	removeNote(note: Note) {
 		if (this.timer) void this.#act(this.timer, (seen) => api.noteRemove(note.at, seen));
+	}
+
+	/** A plan change; it needs the server but not the timer. */
+	#plan(call: () => Promise<Result>) {
+		if (this.online && this.user) void this.#accept(call());
+	}
+
+	createChecklist(name: string) {
+		this.#plan(() => api.createChecklist(name));
+	}
+
+	renameChecklist(id: string, name: string) {
+		this.#plan(() => api.renameChecklist(id, name));
+	}
+
+	/** Remove a checklist and its items; notes they made stay. */
+	deleteChecklist(id: string) {
+		this.#plan(() => api.deleteChecklist(id));
+	}
+
+	addItem(checklistId: string, text: string) {
+		this.#plan(() => api.addItem(checklistId, text));
+	}
+
+	editItem(id: string, text: string) {
+		this.#plan(() => api.editItem(id, text));
+	}
+
+	removeItem(id: string) {
+		this.#plan(() => api.deleteItem(id));
+	}
+
+	/**
+	 * Tick or untick an item. The first tick during a session notes the item's text on the timer
+	 * this device shows; with no timer it only ticks. Unticking never removes the note.
+	 */
+	tickItem(id: string, done: boolean) {
+		void this.#act(this.timer, (seen) => api.tickItem(id, done, seen));
 	}
 
 	saveProject({ id, name, color }: { id: string | null; name: string; color: string }) {

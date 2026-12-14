@@ -4,6 +4,7 @@
 	import AddNote from '#lib/components/AddNote.svelte';
 	import ProjectPicker from '#lib/components/ProjectPicker.svelte';
 	import SessionNotes from '#lib/components/SessionNotes.svelte';
+	import TodayPlan from '#lib/components/TodayPlan.svelte';
 	import { formatDigits, startOfDay } from '#lib/format.js';
 
 	const today = $derived(app.allSessions.filter((s) => s.start >= startOfDay(app.now)));
@@ -165,11 +166,17 @@
 				</button>
 				<AddNote />
 				<SessionNotes />
+				<TodayPlan />
 			</div>
-		{:else if app.current}
-			<button class="btn btn-primary lead" disabled={!app.canAct} onclick={() => app.start()}
-				>Start</button
-			>
+		{:else}
+			<div class="actions">
+				{#if app.current}
+					<button class="btn btn-primary lead" disabled={!app.canAct} onclick={() => app.start()}
+						>Start</button
+					>
+				{/if}
+				<TodayPlan />
+			</div>
 		{/if}
 		{#if !app.online}
 			<p class="offline">Offline. The timer can change again once you are back online.</p>
