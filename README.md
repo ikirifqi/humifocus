@@ -16,7 +16,8 @@ HumiFocus is one program you run yourself. It serves the app, keeps the timer, a
 
 - **One-click context switching.** With no timer running, choose a project and press Start. While a timer runs, choosing another project switches to it at once and closes the previous session automatically.
 - **Pause and resume** without losing the session.
-- **Session notes.** Jot down what you did or where you left off, attached to the running session, and edit or remove them while it runs. Each note shows how long it was the active context: up to the next note, or to the end of the session for the last one.
+- **Session notes.** Jot down what you did or where you left off, attached to the running session, and edit or remove them while it runs. Each note shows how long it was the active context: up to the next note, or to the end of the session for the last one, and the first from the moment the timer started.
+- **My Today's Plan.** Make named checklists for today and add items to them. Ticking an item while a timer runs adds a note with the item's text to the session, so what you planned becomes the record of what you did. See [Today's plan](#todays-plan).
 - **Projects** with colors and the time logged on each.
 - **Analytics** over 7, 30, or 90 days: total focus, daily average, time per project, a day-by-day history with notes and their durations, and CSV or JSON export of the chosen range and project.
 - **MCP access.** Give an agent such as Claude or Codex read-only access to your projects and daily metrics with a key you create in Settings. See [MCP](#mcp).
@@ -203,9 +204,15 @@ The proxy must not buffer `/api/events`, a Server-Sent Events stream. HumiFocus 
 
 ## Note durations
 
-A note accounts for the time from when it was written to the next note, and the last note runs to the end of its session. A session that starts at 00:00:00 with notes at 00:00:05 and 00:30:00 and ends at 01:00:00 gives the first note 29m 55s and the second 30m. Durations count timed time only, like sessions: a pause does not lengthen the open note, which freezes while the timer is paused and grows again on resume. Time before the first note belongs to no note.
+A note accounts for the time from when it was written to the next note, and the last note runs to the end of its session. The first note also covers the time before it, from the moment the timer started: until it was written it was the session's only context. A session that starts at 00:00:00 with notes at 00:00:05 and 00:30:00 and ends at 01:00:00 gives the first note 30m and the second 30m; a timer started at 08:00 with its first note at 09:00 shows that note at 2h by 10:00. A session's notes therefore add up to the session. Durations count timed time only, like sessions: a pause does not lengthen any note, before the first note or after it, and the open note freezes while the timer is paused and grows again on resume. This applies to existing sessions too, with no data to change.
 
 Notes written before HumiFocus recorded durations get one from their timestamps, which is exact unless the session was paused before the note.
+
+## Today's plan
+
+**Today's plan**, beside the timer controls, holds checklists for the current day in your timezone. Name a checklist, add items of one line each, and tick them off as you go. A plan belongs to its day: at midnight the next day starts empty, and yesterday's checklists are not carried over.
+
+Ticking an item while a timer runs adds a note with the item's text to that session, at the moment of the tick. From then on the note is an ordinary note, with its duration, in history, analytics, the scripts and MCP. The item and the note are not linked: editing or removing either never touches the other, and unticking the item leaves the note. An item makes at most one note, however often it is ticked. With no timer running a tick only ticks the item; it never starts or resumes a timer, and ticking it again later during a session does make its note. Like other timer changes, ticking needs a connection.
 
 ## MCP
 
