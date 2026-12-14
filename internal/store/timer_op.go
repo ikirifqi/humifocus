@@ -7,8 +7,9 @@ import (
 	"github.com/ikirifqi/humifocus/internal/timer"
 )
 
-// TimerOpFunc computes a timer transition. tx is for reads in the same
-// transaction; TimerOp persists the next timer and any closed session.
+// TimerOpFunc computes a timer transition. tx is for reads and for writes
+// that go with the transition in the same transaction; TimerOp persists the
+// next timer, unless it is nil (no timer runs), and any closed session.
 type TimerOpFunc func(tx *Store, current *timer.Timer, loc *time.Location) (next *timer.Timer, closed *timer.Session, changed bool, err error)
 
 // TimerOp applies rollover, then checks seen before allowing op to change
@@ -31,6 +32,9 @@ func (s *Store) TimerOp(ctx context.Context, userID string, now int64, loc *time
 			if err := tx.UpsertSession(ctx, userID, closed); err != nil {
 				return false, err
 			}
+		}
+		if next == nil {
+			return true, nil
 		}
 		return true, tx.PutTimer(ctx, userID, next)
 	})

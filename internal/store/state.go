@@ -28,6 +28,8 @@ type State struct {
 	Timer    *timer.Timer    `json:"timer"`
 	Projects []StateProject  `json:"projects"`
 	Sessions []*StateSession `json:"sessions"`
+	// Plan is today's plan in the user's zone; a new day starts empty.
+	Plan *Plan `json:"plan"`
 }
 
 // StateUser is the user part of State; Timezone is the effective zone.
@@ -265,6 +267,9 @@ func (s *Store) buildState(ctx context.Context, userID string, now int64, defaul
 	}
 	for _, sess := range sessions {
 		st.Sessions = append(st.Sessions, stateSession(sess, false))
+	}
+	if st.Plan, err = s.PlanOf(ctx, userID, PlanDay(now, loc)); err != nil {
+		return nil, err
 	}
 	return st, nil
 }

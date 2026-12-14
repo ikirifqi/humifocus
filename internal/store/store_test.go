@@ -134,7 +134,7 @@ func TestOpenRacingOnFreshFile(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if tables != 6 {
-		t.Fatalf("tables = %d, want 6", tables)
+	if tables != 8 {
+		t.Fatalf("tables = %d, want 8", tables)
 	}
 }
