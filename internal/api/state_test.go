@@ -50,7 +50,7 @@ func TestStateOfNewUser(t *testing.T) {
 	if err := json.Unmarshal(rec.Body.Bytes(), &raw); err != nil {
 		t.Fatal(err)
 	}
-	for key, want := range map[string]string{"timer": "null", "projects": "[]", "sessions": "[]"} {
+	for key, want := range map[string]string{"timer": "null", "projects": "[]", "sessions": "[]", "plan": `{"day":"2026-12-01","checklists":[]}`} {
 		if string(raw[key]) != want {
 			t.Errorf("%s = %s, want %s", key, raw[key], want)
 		}
